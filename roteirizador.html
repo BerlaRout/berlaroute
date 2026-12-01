@@ -1795,10 +1795,15 @@ async function publicarRota(vid){const v=vById(vid),sim=sims[vid];if(!v||!sim)re
 const fotoUrl=path=>(NET?SB_URL:celBase())+'/storage/v1/object/public/baixas/'+path.split('/').map(encodeURIComponent).join('/');
 const hmLocal=iso=>{const d=new Date(iso);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 let celBusy=false;
+/* baixa de um link cujo token não está no plano (ex.: plano salvo por outra tela sem o token): acha a rota pela entrega e religa o token */
+function adotarToken(b){const d=b.data;if(!d||!b.parada_id)return null;const P=d===plan().data?plan():(state.plans||{})[d];if(!P||!(P.stops||[]).some(s=>s.id===b.parada_id))return null;
+ const vid=Object.keys(P.routes||{}).find(k=>(P.routes[k]||[]).includes(b.parada_id));
+ if(vid){P.rotaTokens=P.rotaTokens||{};if(!P.rotaTokens[vid]){P.rotaTokens[vid]=b.rota_id;P.celPub=P.celPub||{};if(!P.celPub[vid])P.celPub[vid]=b.criado_em}}
+ const ix={data:d,vid:vid||null};state.rotaIdx=state.rotaIdx||{};state.rotaIdx[b.rota_id]=ix;return ix}
 async function buscarBaixas(manual){
  if(!celOk()||celBusy)return;celBusy=true;const inicial=!state.celDesde;
  try{const rows=await celRpc('listar_baixas',{p_secret:(cfg().celSecret||'').trim(),p_desde:state.celDesde||desdeBaixas()});let n=0;
-  for(const b of rows||[]){if(!state.celDesde||b.criado_em>state.celDesde)state.celDesde=b.criado_em;const ix=(state.rotaIdx||{})[b.rota_id];if(!ix)continue;
+  for(const b of rows||[]){if(!state.celDesde||b.criado_em>state.celDesde)state.celDesde=b.criado_em;let ix=(state.rotaIdx||{})[b.rota_id];if(!ix)ix=adotarToken(b);if(!ix)continue;
    const P=ix.data===plan().data?plan():state.plans[ix.data];if(!P||!(P.stops||[]).some(s=>s.id===b.parada_id))continue;
    P.baixa=P.baixa||{};const x=P.baixa[b.parada_id]=P.baixa[b.parada_id]||{co:'',ci:'',est:'pending',com:''};const hh=hmLocal(b.quando||b.criado_em);
    const esc_=b.origem==='escritorio';
