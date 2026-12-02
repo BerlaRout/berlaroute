@@ -1364,7 +1364,7 @@ async function cotMedias(){
  let c=0,n=0,ec=0,ek=0,en=0,kc=0,kk=0;
  for(const[d,P]of Object.entries(pl)){const R=(P&&P.resumo)||{};const ded=(P&&P.dedicadas)||{};
   for(const[vid,r]of Object.entries(R)){if(!r)continue;
-   if(d>=i30&&!ded[vid]&&r.custo>0&&r.n>0){c+=+r.custo;n+=+r.n;if(r.km>0){kc+=(+r.custo)-(+r.ped||0);kk+=+r.km}}
+      if(d>=i30&&!ded[vid]&&r.custo>0&&r.n>0){c+=+r.custo;n+=+r.n;if(r.km>0&&!(+r.ped>0)){kc+=+r.custo;kk+=+r.km}}
    const t=(cfg().niveis||{})[r.nivel]||NIVEIS_PADRAO[r.nivel]||{};if(t.tipo==='cotacao'&&r.km>0&&r.custo>0){ec+=+r.custo;ek+=+r.km;en++}}}
  COT.cache={t:Date.now(),cpe:n?c/n:null,ckm:kk>=50?kc/kk:null,extRkm:ek?ec/ek:null,extN:en};return COT.cache}
 function abrirCot(){$('#cotRes').innerHTML='';$('#mCot').classList.add('on');setTimeout(()=>$('#cotEnd').focus(),50)}
@@ -1381,7 +1381,7 @@ async function calcularCot(){
   const md=await cotMedias();const M=COT.M;let est=null,estMax=null,regra='',status='',conf=false,logMotivo='';
   if(kits>=2000)logMotivo='2.000 kits ou mais';
   else if(hora&&hora>'14:00')logMotivo='entrega após as 14h';
-  else if(kits<400){const M5=1.05,rk=md.ckm||COT.RKM,v=(km*rk+ped)*M5,mn=md.cpe?md.cpe*M5:0;est=Math.max(v,mn);regra=`${fmtKm(km)} × ${fmtR(rk)}/km (${md.ckm?'custo médio do km nos últimos 30 dias':'tarifa padrão, sem histórico'}) + pedágios (ida e volta) + 5%`+(mn>v?` — aplicado o mínimo (média por entrega + 5%: ${fmtR(mn)})`:'')}
+   else if(kits<400){const M5=1.05,rk=md.ckm||COT.RKM;est=(km*rk+ped)*M5;regra=`${fmtKm(km)} × ${fmtR(rk)}/km (${md.ckm?'custo médio do km nos últimos 30 dias, rotas sem pedágio':'tarifa padrão, sem histórico'})${ped?' + pedágios (ida e volta)':''} + 5%`}
   else if(rmsp){if(kits<1000){est=(tarifaCusto({nivel:'PRIME'},km,cfg().niveis)+ped)*M;regra='1 saída PRIME + pedágios (ida e volta) + 15%'}else{est=(400+ped)*M;estMax=(700+ped)*M;regra='frete dedicado (R$ 400 a R$ 700) + pedágios (ida e volta) + 15%'}}
   else if(md.extN>=5&&md.extRkm){est=(md.extRkm*km+ped)*M;conf=true;regra=`média das cotações externas (${fmtR(md.extRkm)}/km em ${md.extN} viagens) × ${fmtKm(km)} + pedágios + 15%`}
   else logMotivo='fora da região metropolitana, ainda sem histórico de cotações externas';
