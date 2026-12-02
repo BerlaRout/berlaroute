@@ -226,7 +226,7 @@ body.modoCel header{gap:6px;padding:8px 10px}body.modoCel header .brand{font-siz
 
 <div class="modal" id="mCot"><div class="box" style="max-width:560px">
   <h2>💲 Cotar frete</h2>
-  <div class="hint">Estimativa de frete a partir da sede. Os valores já incluem 15% de margem e os pedágios de ida e volta.</div>
+  <div class="hint">Estimativa de frete a partir da sede. Os valores já incluem a margem (5% até 399 kits, 15% nas demais) e os pedágios de ida e volta.</div>
   <div class="grid2">
    <label>Cliente</label><input type="text" id="cotCli" placeholder="opcional">
    <label>Endereço de entrega</label><input type="text" id="cotEnd" placeholder="Rua, número - bairro, cidade (ou CEP)">
@@ -1361,12 +1361,12 @@ async function cotMedias(){
  const hoje=isoHoje(),i90=addDias(hoje,-90),i30=addDias(hoje,-30);let pl={};
  if(NET&&typeof sessao!=='undefined'&&sessao){try{for(const r of (await sb('/rest/v1/planos?select=data,plano&data=gte.'+i90+'&data=lte.'+hoje))||[])pl[r.data]=r.plano}catch(e){}}
  for(const[d,P]of Object.entries(state.plans||{}))if(d>=i90&&d<=hoje&&!pl[d])pl[d]=P;
- let c=0,n=0,ec=0,ek=0,en=0;
+ let c=0,n=0,ec=0,ek=0,en=0,kc=0,kk=0;
  for(const[d,P]of Object.entries(pl)){const R=(P&&P.resumo)||{};const ded=(P&&P.dedicadas)||{};
   for(const[vid,r]of Object.entries(R)){if(!r)continue;
-   if(d>=i30&&!ded[vid]&&r.custo>0&&r.n>0){c+=+r.custo;n+=+r.n}
+   if(d>=i30&&!ded[vid]&&r.custo>0&&r.n>0){c+=+r.custo;n+=+r.n;if(r.km>0){kc+=(+r.custo)-(+r.ped||0);kk+=+r.km}}
    const t=(cfg().niveis||{})[r.nivel]||NIVEIS_PADRAO[r.nivel]||{};if(t.tipo==='cotacao'&&r.km>0&&r.custo>0){ec+=+r.custo;ek+=+r.km;en++}}}
- COT.cache={t:Date.now(),cpe:n?c/n:null,extRkm:ek?ec/ek:null,extN:en};return COT.cache}
+ COT.cache={t:Date.now(),cpe:n?c/n:null,ckm:kk>=50?kc/kk:null,extRkm:ek?ec/ek:null,extN:en};return COT.cache}
 function abrirCot(){$('#cotRes').innerHTML='';$('#mCot').classList.add('on');setTimeout(()=>$('#cotEnd').focus(),50)}
 async function calcularCot(){
  const end=$('#cotEnd').value.trim(),kits=parseInt($('#cotKits').value,10),hora=$('#cotHora').value,refr=$('#cotRefr').checked,cobr=$('#cotVal').value===''?null:+$('#cotVal').value,cli=$('#cotCli').value.trim();
@@ -1381,7 +1381,7 @@ async function calcularCot(){
   const md=await cotMedias();const M=COT.M;let est=null,estMax=null,regra='',status='',conf=false,logMotivo='';
   if(kits>=2000)logMotivo='2.000 kits ou mais';
   else if(hora&&hora>'14:00')logMotivo='entrega após as 14h';
-  else if(kits<400){const v=(km*COT.RKM+ped)*M,mn=md.cpe?md.cpe*M:0;est=Math.max(v,mn);regra=`${fmtKm(km)} × R$ 2,99 + pedágios (ida e volta)`+(mn>v?` — aplicado o mínimo (média por entrega + 15%: ${fmtR(mn)})`:'')}
+  else if(kits<400){const M5=1.05,rk=md.ckm||COT.RKM,v=(km*rk+ped)*M5,mn=md.cpe?md.cpe*M5:0;est=Math.max(v,mn);regra=`${fmtKm(km)} × ${fmtR(rk)}/km (${md.ckm?'custo médio do km nos últimos 30 dias':'tarifa padrão, sem histórico'}) + pedágios (ida e volta) + 5%`+(mn>v?` — aplicado o mínimo (média por entrega + 5%: ${fmtR(mn)})`:'')}
   else if(rmsp){if(kits<1000){est=(tarifaCusto({nivel:'PRIME'},km,cfg().niveis)+ped)*M;regra='1 saída PRIME + pedágios (ida e volta) + 15%'}else{est=(400+ped)*M;estMax=(700+ped)*M;regra='frete dedicado (R$ 400 a R$ 700) + pedágios (ida e volta) + 15%'}}
   else if(md.extN>=5&&md.extRkm){est=(md.extRkm*km+ped)*M;conf=true;regra=`média das cotações externas (${fmtR(md.extRkm)}/km em ${md.extN} viagens) × ${fmtKm(km)} + pedágios + 15%`}
   else logMotivo='fora da região metropolitana, ainda sem histórico de cotações externas';
@@ -1798,7 +1798,7 @@ async function handleFiles(files){
   $('#impSheetWrap').innerHTML=names.length>1?`Aba: <select id="impSheet">${names.map(n=>`<option>${esc(n)}</option>`).join('')}</select>`:'';
   if(names.length>1)$('#impSheet').onchange=ev=>load(ev.target.value);
   load(names[0]);return;
- }
+C:\Users\Alberto\Claude\Projects\Supervisor de Operações Kit Lanche Express\KLE_baixas\subir_v2_parte2.txt }
  imp.mode='form';imp.forms=parsed.map(p=>extractForm(p.name,p.wb));
  renderForms();
 }
