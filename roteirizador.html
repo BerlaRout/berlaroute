@@ -169,11 +169,11 @@ body.modoCel header{gap:6px;padding:8px 10px}body.modoCel header .brand{font-siz
  <span class="spacer"></span>
  <span id="status"></span>
  <span id="netInfo"></span>
- <button id="bDash" class="sm" title="Indicadores: hoje ao vivo, histórico e ranking de motoristas">📊 Dashboard</button>
+ <button id="bCot" class="sm" data-cotabrir="1" title="Estimativa de frete por endereço">💲 Cotar frete</button>  <button id="bDash" class="sm" title="Indicadores: hoje ao vivo, histórico e ranking de motoristas">📊 Dashboard</button>
  <button id="bModo" class="sm" style="display:none" title="Alternar entre a versão completa e o modo acompanhamento (celular)">📱 Acompanhar</button>
 </header>
 <div id="alertaPrev" style="display:none"></div>
-<div id="dash"><div class="dhead"><b>📊 Dashboard BerlaRoute</b><div class="dtabs"><button data-daba="hoje">Hoje ao vivo</button><button data-daba="hist">Histórico</button><button data-daba="rank">Ranking de motoristas</button><button data-daba="recibo">📄 Recibos</button></div><span class="spacer"></span><button class="sm" data-drel="1" title="Recarregar dados">↻</button><button class="sm" data-dfechar="1">✕ Fechar</button></div><div id="dashFiltro" class="dfiltro"></div><div id="dashBody"></div></div>
+<div id="dash"><div class="dhead"><b>📊 Dashboard BerlaRoute</b><div class="dtabs"><button data-daba="hoje">Hoje ao vivo</button><button data-daba="hist">Histórico</button><button data-daba="rank">Ranking de motoristas</button><button data-daba="recibo">📄 Recibos</button><button data-daba="cot">💲 Cotações</button></div><span class="spacer"></span><button class="sm" data-drel="1" title="Recarregar dados">↻</button><button class="sm" data-dfechar="1">✕ Fechar</button></div><div id="dashFiltro" class="dfiltro"></div><div id="dashBody"></div></div>
 <div id="celBar"><b class="small">📱 Acompanhamento</b><span id="celResumo" class="small muted"></span><span class="spacer"></span><button class="sm" id="bCelAtualizar">↻ Atualizar</button></div>
 <main>
  <div id="left">
@@ -224,6 +224,20 @@ body.modoCel header{gap:6px;padding:8px 10px}body.modoCel header .brand{font-siz
  <div class="row" style="justify-content:flex-end"><button id="stopCancel">Cancelar</button><button id="stopSave" class="pri">Salvar</button></div>
 </div></div>
 
+<div class="modal" id="mCot"><div class="box" style="max-width:560px">
+  <h2>💲 Cotar frete</h2>
+  <div class="hint">Estimativa de frete a partir da sede. Os valores já incluem 15% de margem e os pedágios de ida e volta.</div>
+  <div class="grid2">
+   <label>Cliente</label><input type="text" id="cotCli" placeholder="opcional">
+   <label>Endereço de entrega</label><input type="text" id="cotEnd" placeholder="Rua, número - bairro, cidade (ou CEP)">
+   <label>Quantidade de kits</label><input type="number" id="cotKits" min="1" style="width:120px">
+   <label>Horário da entrega</label><input type="time" id="cotHora" style="width:120px">
+   <label>Tipo</label><span><label style="margin-right:14px"><input type="radio" name="cotTipo" id="cotSeca" checked> Seca</label><label><input type="radio" name="cotTipo" id="cotRefr"> Refrigerada (+30%)</label></span>
+   <label>Valor cobrado / disponível p/ frete (R$)</label><input type="number" id="cotVal" min="0" step="0.01" style="width:140px" placeholder="opcional">
+  </div>
+  <div id="cotRes"></div>
+  <div class="row" style="justify-content:flex-end"><button data-cotfechar="1">Fechar</button><button id="cotCalc" class="pri" data-cotcalc="1">Calcular</button></div>
+ </div></div>
 <div class="modal" id="mWa"><div class="box">
  <h2 id="waTitle">Roteiro para o WhatsApp</h2>
  <p class="small" id="waCel" style="margin:4px 0 8px"></p>
@@ -1311,7 +1325,7 @@ async function renderDash(recarregar){
  const D={...D0,linhas:D0.linhas.filter(ft),rotas:D0.rotas.filter(ft)};
  $('#dashFiltro').insertAdjacentHTML('beforeend',`<select id="dTipo" title="Separar rotas normais e dedicadas"><option value="todas" ${DASH.tipo==='todas'?'selected':''}>Todas as rotas</option><option value="normal" ${DASH.tipo==='normal'?'selected':''}>Só rotas normais</option><option value="ded" ${DASH.tipo==='ded'?'selected':''}>Só dedicadas 🧳</option></select>`);
  if(!D.linhas.length){body.innerHTML=`<p class="muted" style="padding:20px">Nenhuma rota montada ${DASH.aba==='hoje'?'em '+fmtDate(ini):'neste período'}.</p>`;return}
- body.innerHTML=DASH.aba==='hoje'?htmlDashHoje(D):DASH.aba==='hist'?htmlDashHist(D):DASH.aba==='rank'?htmlDashRank(D):htmlDashRecibo(D);
+ body.innerHTML=DASH.aba==='hoje'?htmlDashHoje(D):DASH.aba==='hist'?htmlDashHist(D):DASH.aba==='rank'?htmlDashRank(D):DASH.aba==='cot'?htmlDashCot(ini,fim):htmlDashRecibo(D);
  clearInterval(DASH.timer);DASH.timer=null;if(DASH.aba==='hoje'&&DASH.dia===isoHoje())DASH.timer=setInterval(()=>{if($('#dash').classList.contains('on')&&!DASH.carregando)renderDash(true)},60000);
 }
 function htmlDashHoje(D){const L=D.linhas,R=D.rotas,K=dashKpis(L,R);const agora=new Date();const nowMin=agora.getHours()*60+agora.getMinutes();const ehHoje=DASH.dia===isoHoje();
@@ -1335,6 +1349,66 @@ function svgBarras(dias,series,{alt=170,fmt=v=>v,leg=true,max:maxFixo,rot=null,w
   if(rot&&acc>0&&dias.length<=31)g+=`<text x="${x(i)+bw/2}" y="${y(acc)-4}" text-anchor="middle" class="dtop">${rot(acc)}</text>`;
   if(dias.length<=31&&(i%Math.ceil(dias.length/16)===0))g+=`<text x="${x(i)+bw/2}" y="${H-pad.b+14}" text-anchor="middle" class="dax">${d.slice(8)}/${d.slice(5,7)}</text>`});
  return `${leg&&series.length>1?`<div class="dleg">${series.map(s=>`<span><i style="background:${s.cor}"></i>${s.nome}</span>`).join('')}</div>`:''}<div class="dchart"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:${Math.min(W,640)}px;display:block">${g}</svg></div>`}
+/* ---------- 💲 Cotação de frete (Comercial) ---------- */
+const COT_RMSP=new Set(['sao paulo','aruja','barueri','biritiba mirim','caieiras','cajamar','carapicuiba','cotia','diadema','embu das artes','embu','embu guacu','ferraz de vasconcelos','francisco morato','franco da rocha','guararema','guarulhos','itapecerica da serra','itapevi','itaquaquecetuba','jandira','juquitiba','mairipora','maua','mogi das cruzes','osasco','pirapora do bom jesus','poa','ribeirao pires','rio grande da serra','salesopolis','santa isabel','santana de parnaiba','santo andre','sao bernardo do campo','sao caetano do sul','sao lourenco da serra','suzano','taboao da serra','vargem grande paulista']);
+const COT={M:1.15,RKM:2.60,REFR:1.30,cache:null,ultimo:null};
+async function cotCidade(lat,lng){
+ try{const j=await (await fetchT('https://photon.komoot.io/reverse?lat='+lat+'&lon='+lng,10000)).json();const p=((j.features||[])[0]||{}).properties||{};const c=p.city||p.town||p.county;if(c)return c}catch(e){}
+ try{const j=await (await fetchT('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&addressdetails=1&lat='+lat+'&lon='+lng,10000)).json();const a=j.address||{};return a.city||a.town||a.municipality||a.village||null}catch(e){}
+ return null}
+async function cotMedias(){
+ if(COT.cache&&Date.now()-COT.cache.t<10*60000)return COT.cache;
+ const hoje=isoHoje(),i90=addDias(hoje,-90),i30=addDias(hoje,-30);let pl={};
+ if(NET&&typeof sessao!=='undefined'&&sessao){try{for(const r of (await sb('/rest/v1/planos?select=data,plano&data=gte.'+i90+'&data=lte.'+hoje))||[])pl[r.data]=r.plano}catch(e){}}
+ for(const[d,P]of Object.entries(state.plans||{}))if(d>=i90&&d<=hoje&&!pl[d])pl[d]=P;
+ let c=0,n=0,ec=0,ek=0,en=0;
+ for(const[d,P]of Object.entries(pl)){const R=(P&&P.resumo)||{};const ded=(P&&P.dedicadas)||{};
+  for(const[vid,r]of Object.entries(R)){if(!r)continue;
+   if(d>=i30&&!ded[vid]&&r.custo>0&&r.n>0){c+=+r.custo;n+=+r.n}
+   const t=(cfg().niveis||{})[r.nivel]||NIVEIS_PADRAO[r.nivel]||{};if(t.tipo==='cotacao'&&r.km>0&&r.custo>0){ec+=+r.custo;ek+=+r.km;en++}}}
+ COT.cache={t:Date.now(),cpe:n?c/n:null,extRkm:ek?ec/ek:null,extN:en};return COT.cache}
+function abrirCot(){$('#cotRes').innerHTML='';$('#mCot').classList.add('on');setTimeout(()=>$('#cotEnd').focus(),50)}
+async function calcularCot(){
+ const end=$('#cotEnd').value.trim(),kits=parseInt($('#cotKits').value,10),hora=$('#cotHora').value,refr=$('#cotRefr').checked,cobr=$('#cotVal').value===''?null:+$('#cotVal').value,cli=$('#cotCli').value.trim();
+ const out=$('#cotRes');if(!end){out.innerHTML='<p class="bad">Informe o endereço de entrega.</p>';return}if(!(kits>0)){out.innerHTML='<p class="bad">Informe a quantidade de kits.</p>';return}
+ const bt=$('#cotCalc');bt.disabled=true;out.innerHTML='<p class="muted">Localizando o endereço e calculando o trajeto…</p>';
+ try{
+  let g=await geocodeAddr(end+', Brasil',end);if(!g)g=await geocodeAddr(end+', Brasil',null);/* 2ª tentativa sem filtro de cidade (endereços fora de SP) */if(!g){out.innerHTML='<p class="bad">Não encontrei esse endereço. Confira rua, número e cidade (ou coloque o CEP).</p>';return}
+  const d=cfg().depot;const ida=await rotaOSRM([[d.lat,d.lng],[g.lat,g.lng]]);if(!ida){out.innerHTML='<p class="bad">Não consegui calcular a distância agora. Tente de novo em alguns segundos.</p>';return}
+  const volta=await rotaOSRM([[g.lat,g.lng],[d.lat,d.lng]]);
+  const pi=pedagiosNaRota(ida.geom,cfg()),pv=volta?pedagiosNaRota(volta.geom,cfg()):pi;const ped=(pi.total||0)+(pv.total||0);
+  const km=ida.km;const cidade=await cotCidade(g.lat,g.lng);const rmsp=cidade?COT_RMSP.has(nrm(cidade)):hav({lat:-23.5505,lng:-46.6333},g)<35;
+  const md=await cotMedias();const M=COT.M;let est=null,estMax=null,regra='',status='',conf=false,logMotivo='';
+  if(kits>=2000)logMotivo='2.000 kits ou mais';
+  else if(hora&&hora>'14:00')logMotivo='entrega após as 14h';
+  else if(kits<400){const v=(km*COT.RKM+ped)*M,mn=md.cpe?md.cpe*M:0;est=Math.max(v,mn);regra=`${fmtKm(km)} × R$ 2,99 + pedágios (ida e volta)`+(mn>v?` — aplicado o mínimo (média por entrega + 15%: ${fmtR(mn)})`:'')}
+  else if(rmsp){if(kits<1000){est=(tarifaCusto({nivel:'PRIME'},km,cfg().niveis)+ped)*M;regra='1 saída PRIME + pedágios (ida e volta) + 15%'}else{est=(400+ped)*M;estMax=(700+ped)*M;regra='frete dedicado (R$ 400 a R$ 700) + pedágios (ida e volta) + 15%'}}
+  else if(md.extN>=5&&md.extRkm){est=(md.extRkm*km+ped)*M;conf=true;regra=`média das cotações externas (${fmtR(md.extRkm)}/km em ${md.extN} viagens) × ${fmtKm(km)} + pedágios + 15%`}
+  else logMotivo='fora da região metropolitana, ainda sem histórico de cotações externas';
+  if(est!=null&&refr){est*=COT.REFR;if(estMax!=null)estMax*=COT.REFR}
+  const ref=estMax!=null?estMax:est;
+  if(logMotivo)status='logistica';else if(cobr==null)status='sem valor';else status=cobr>=ref-0.005?'cobre':'abaixo';
+  const faixa=estMax!=null?`${fmtR(est)} a ${fmtR(estMax)}`:fmtR(est);
+  let h=`<div class="dcard" style="margin-top:10px">`;
+  if(logMotivo)h+=`<h3 style="margin:0 0 6px">📞 Cotar com a Logística</h3><p class="small">Motivo: ${esc(logMotivo)}.</p>`;
+  else{h+=`<div class="small muted">Frete estimado ${refr?'(refrigerada, +30%)':'(seca)'}</div><div style="font-size:26px;font-weight:800;margin:2px 0 4px">${faixa}</div>`;
+   if(conf)h+=`<p class="small" style="color:var(--warn);margin:2px 0"><b>Estimativa: confirmar com a Logística.</b></p>`;
+   if(status==='cobre')h+=`<p style="color:var(--ok);font-weight:700;margin:6px 0">✅ O valor cobrado (${fmtR(cobr)}) cobre o frete — sobra ${fmtR(cobr-ref)}.</p>`;
+   else if(status==='abaixo')h+=`<p style="color:var(--bad);font-weight:700;margin:6px 0">⚠️ O valor cobrado (${fmtR(cobr)}) está ${fmtR(ref-cobr)} abaixo do estimado${estMax!=null?' (topo da faixa)':''}.</p>`;}
+  h+=`<div class="small muted" style="line-height:1.6;margin-top:6px">📍 ${esc(g.label||end)}${cidade?' · '+esc(cidade):''} · ${rmsp?'região metropolitana':'fora da região metropolitana'}<br>🛣️ ${fmtKm(km)} (só ida) · pedágios ida e volta: ${ped?fmtR(ped):'nenhum'}${(pi.lista||[]).length?' ('+pi.lista.map(x=>esc(x.n)).join(', ')+')':''}${regra?'<br>🧮 '+regra:''}</div></div>`;
+  out.innerHTML=h;
+  const row={autor:quemSou()||null,cliente:cli||null,endereco:end,lat:g.lat,lng:g.lng,cidade:cidade||null,regiao:rmsp?'RMSP':'fora',km:+km.toFixed(2),kits,horario:hora||null,refrigerada:refr,pedagio:+ped.toFixed(2),estimado:est!=null?+est.toFixed(2):null,estimado_max:estMax!=null?+estMax.toFixed(2):null,cobrado:cobr,status,regra:logMotivo?'Cotar com a Logística: '+logMotivo:regra};
+  COT.ultimo=row;
+  if(NET&&typeof sessao!=='undefined'&&sessao){try{await sb('/rest/v1/cotacoes_frete',{method:'POST',body:row,prefer:'return=minimal'})}catch(e){out.insertAdjacentHTML('beforeend','<p class="small muted">(cotação não ficou salva no histórico: '+esc(e.message||e)+')</p>')}}
+ }catch(e){out.innerHTML='<p class="bad">Erro ao calcular: '+esc(e.message||e)+'</p>'}finally{bt.disabled=false}}
+function htmlDashCot(ini,fim){setTimeout(()=>carregarCotHist(ini,fim),0);return '<div id="cotHist"><p class="muted" style="padding:16px 4px">Carregando cotações…</p></div>'}
+async function carregarCotHist(ini,fim){const box=$('#cotHist');if(!box)return;let rows=[];
+ try{rows=(await sb('/rest/v1/cotacoes_frete?select=*&criado_em=gte.'+ini+'T00:00:00-03:00&criado_em=lte.'+fim+'T23:59:59-03:00&order=criado_em.desc'))||[]}catch(e){box.innerHTML='<p class="bad" style="padding:16px 4px">Não consegui ler o histórico de cotações: '+esc(e.message||e)+'. Rode o SQL berlaroute_cotacoes.sql no Supabase.</p>';return}
+ if(!$('#cotHist'))return;
+ if(!rows.length){box.innerHTML='<p class="muted" style="padding:16px 4px">Nenhuma cotação no período.</p>';return}
+ const n=k=>rows.filter(r=>r.status===k).length;const ST={cobre:'✅ cobre',abaixo:'⚠️ abaixo',logistica:'📞 Logística','sem valor':'—'};
+ box.innerHTML=`<div class="dtiles">${tile('Cotações',rows.length,'no período')}${tile('✅ Cobrem o frete',n('cobre'),'')}${tile('⚠️ Abaixo do estimado',n('abaixo'),'')}${tile('📞 Para a Logística',n('logistica'),'')}</div>
+ <div class="dtw" style="margin-top:12px"><table class="dtab"><thead><tr><th>Data</th><th>Quem</th><th>Cliente</th><th>Endereço</th><th>Kits</th><th>Tipo</th><th>Km (ida)</th><th>Pedágios</th><th>Estimado</th><th>Cobrado</th><th>Situação</th></tr></thead><tbody>${rows.map(r=>{const dt=new Date(r.criado_em);return `<tr><td>${dt.toLocaleDateString('pt-BR')} ${dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</td><td>${esc(r.autor||'')}</td><td>${esc(r.cliente||'')}</td><td title="${esc(r.regra||'')}">${esc(r.endereco||'')}${r.cidade?' <span class="muted small">('+esc(r.cidade)+')</span>':''}</td><td>${r.kits??''}</td><td>${r.refrigerada?'Refrigerada':'Seca'}</td><td>${r.km!=null?fmtKm(+r.km):''}</td><td>${r.pedagio?fmtR(+r.pedagio):''}</td><td>${r.estimado!=null?fmtR(+r.estimado)+(r.estimado_max!=null?' a '+fmtR(+r.estimado_max):''):'Logística'}</td><td>${r.cobrado!=null?fmtR(+r.cobrado):''}</td><td>${ST[r.status]||esc(r.status||'')}</td></tr>`}).join('')}</tbody></table></div>`}
 function htmlGanhosMot(D){let gs=[];try{gs=agruparRecibo(D).map(l=>linhaFinalRecibo(l))}catch(e){return ''}if(!gs.length)return '';
  const dias=[...new Set(gs.map(g=>g.data))].sort();const M={};for(const g of gs){const m=M[g.mot]=M[g.mot]||{d:{},t:0};m.d[g.data]=(m.d[g.data]||0)+g.total;m.t+=g.total}
  const ms=Object.keys(M).sort((a,b)=>M[b].t-M[a].t);const totDia=d=>ms.reduce((a,m)=>a+(M[m].d[d]||0),0);const f=v=>v?fmtR(v):'<span class="muted">—</span>';
@@ -2044,6 +2118,9 @@ document.addEventListener('click',async e=>{
  if(b.id==='bDash'){abrirDash();return}
  if(D.dfechar){fecharDash();return}
  if(D.drel){renderDash(true);return}
+ if(D.cotabrir){abrirCot();return}
+ if(D.cotfechar){$('#mCot').classList.remove('on');return}
+ if(D.cotcalc){await calcularCot();return}
  if(D.daba){DASH.aba=D.daba;renderDash(false);return}
  if(D.rimprimir){imprimirRecibos();return}
  if(D.rlimpar){delete RCORR[D.rlimpar];salvarRCORR();renderDash(false);return}
