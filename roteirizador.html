@@ -1017,7 +1017,7 @@ function grpKm(gid){let k=0,any=false;for(const v of state.vehicles){if(grpId(v)
 function temAcordo(v){return v&&v.valorAcordado!=null&&v.valorAcordado!==''&&!isNaN(+v.valorAcordado)}
 function tarifaRot(v,km){if(km==null)return null;if(temAcordo(v))return +v.valorAcordado;const pai=v.parentId?vById(v.parentId):null;const base=pai?{...v,nivel:v.nivel||pai.nivel,cotacao:v.cotacao??pai.cotacao,valorSaida:v.valorSaida??pai.valorSaida,tarifa:v.tarifa||pai.tarifa}:v;return tarifaCusto(base,km,cfg().niveis)}
 function extraRot(v){const e=(plan().custoExtra||{})[v.id];return e&&!isNaN(+e.valor)?+e.valor:0}
-function pedRot(v){try{const pai=v.parentId?vById(v.parentId)||{}:{};const nv=v.nivel||pai.nivel;const t=(cfg().niveis||{})[nv]||NIVEIS_PADRAO[nv]||{};if(t.tipo==='cotacao')return 0;/* cotação externa: valor fechado já inclui pedágio */const a=(anal&&anal[v.id])||{};return a.ped&&+a.ped.total||0}catch(e){return 0}}
+function pedRot(v){try{const a=(anal&&anal[v.id])||{};return a.ped&&+a.ped.total||0}catch(e){return 0}}
 function custoRot(v){const sim=sims[v.id];return sim?(tarifaRot(v,sim.kmPago)||0)+extraRot(v)+pedRot(v):null}
 function grpCusto(gid){const pv=vById(gid);const k=grpKm(gid);return pv&&k!=null?tarifaCusto(pv,k,cfg().niveis):null}
 function trocaOpts(v){const P=plan(),g=grpId(v);return '<option value="">🔄 Trocar motorista…</option>'+state.vehicles.filter(x=>x.id!==v.id&&grpId(x)!==g).map(x=>{const n=(P.routes[x.id]||[]).length;return `<option value="${x.id}">${esc(rotLabel(x))}${n?` (já tem ${n} entrega${n>1?'s':''} — troca as rotas)`:(x.ativo?'':' (não aprovado)')}</option>`}).join('')}
