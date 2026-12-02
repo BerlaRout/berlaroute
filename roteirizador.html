@@ -1798,7 +1798,7 @@ async function handleFiles(files){
   $('#impSheetWrap').innerHTML=names.length>1?`Aba: <select id="impSheet">${names.map(n=>`<option>${esc(n)}</option>`).join('')}</select>`:'';
   if(names.length>1)$('#impSheet').onchange=ev=>load(ev.target.value);
   load(names[0]);return;
-C:\Users\Alberto\Claude\Projects\Supervisor de Operações Kit Lanche Express\KLE_baixas\subir_v2_parte2.txt }
+ }
  imp.mode='form';imp.forms=parsed.map(p=>extractForm(p.name,p.wb));
  renderForms();
 }
