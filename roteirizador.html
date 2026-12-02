@@ -2229,4 +2229,11 @@ function bqAbrir(id){$('#bqRes').classList.remove('on');$('#bqTopo').blur();
 })();
 try{if(!state.migrVeicDia){const kids=state.vehicles.filter(v=>v.parentId);for(const [d,P] of Object.entries(state.plans||{})){if(d===plan().data||P.extras)continue;P.extras=kids.filter(k=>(P.routes||{})[k.id]&&P.routes[k.id].length).map(k=>JSON.parse(JSON.stringify(k)));P.ativos=state.vehicles.filter(v=>Object.keys(P.routes||{}).includes(v.id)&&(P.routes[v.id]||[]).length).map(v=>v.id)}state.migrVeicDia=1;save()}}catch(e){}
 try{aplicarCoordsEndereco()}catch(e){}
-try{const nf=aplicarFixos();if(nf)setTimeout(()=>notify(`📍 ${nf} pino(s) corrigido(s) com a localização exat
+try{const nf=aplicarFixos();if(nf)setTimeout(()=>notify(`📍 ${nf} pino(s) corrigido(s) com a localização exata do Google Maps`),800)}catch(e){}
+try{if(window.self!==window.top)$('#embedWarn').style.display='block'}catch(e){$('#embedWarn').style.display='block'}
+recalc();
+if(NET)iniciarRede();
+}
+</script>
+</body>
+</html>
