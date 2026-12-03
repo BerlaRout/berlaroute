@@ -1384,14 +1384,16 @@ async function calcularCot(){
   const prec48=!rmsp||kits>=1000;
   if(prec48)avisos.push(hAnt<48?'⚠️ Prazo menor que 48h: '+(rmsp?'entregas de 1.000 kits ou mais':'entregas fora da região metropolitana')+' precisam ser cotadas e avisadas à Logística com no mínimo 48h de antecedência.':'📞 '+(rmsp?'Entrega de 1.000 kits ou mais':'Entrega fora da região metropolitana')+': cotar e avisar a Logística com no mínimo 48h de antecedência.');
   if(kits>=2000)logMotivo='2.000 kits ou mais';
-  else if(hora&&hora>'14:00'){logMotivo='entrega após as 14h — cotar com a Logística com no mínimo 24h de antecedência';if(hAnt<24)avisos.push('⚠️ Prazo menor que 24h para entrega após as 14h.')}
-  else if(kits<400){const M5=1.05,rk=md.ckm||COT.RKM;est=(km*rk+ped)*M5;regra=`${fmtKm(km)} × ${fmtR(rk)}/km (${md.ckm?'custo médio do km nos últimos 30 dias, rotas sem pedágio':'tarifa padrão, sem histórico'})${ped?' + pedágios (ida e volta)':''} + 5%`}
+  else if(prec48&&hAnt<48){logMotivo=(rmsp?'entrega de 1.000 kits ou mais':'entrega fora da região metropolitana')+' com menos de 48h — precisa ser solicitada à Logística com no mínimo 48h de antecedência';avisos.length=0}
+  else if(hora&&hora>'14:00'){logMotivo='entrega após as 14h — cotar com a Logística com no mínimo 24h de antecedência';if(hAnt<24)logMotivo='entrega após as 14h com menos de 24h — precisa ser solicitada à Logística com no mínimo 24h de antecedência'}
+  else if(kits<400||(!rmsp&&kits<=500)){const M5=1.05,rk=md.ckm||COT.RKM;est=(km*rk+ped)*M5;regra=`${fmtKm(km)} × ${fmtR(rk)}/km (${md.ckm?'custo médio do km nos últimos 30 dias, rotas sem pedágio':'tarifa padrão, sem histórico'})${ped?' + pedágios (ida e volta)':''} + 5%`}
   else if(kits<1000){if(rmsp){est=(tarifaCusto({nivel:'PRIME'},km,cfg().niveis)+ped)*M;regra='1 saída PRIME + pedágios (ida e volta) + 10%'}
    else if(md.extN>=5&&md.extRkm){est=(md.extRkm*km+ped)*M;conf=true;regra=`média das cotações externas (${fmtR(md.extRkm)}/km em ${md.extN} viagens) × ${fmtKm(km)} + pedágios + 10%`}
    else logMotivo='fora da região metropolitana, ainda sem histórico de cotações externas'}
   else if(rmsp){conf=true;const base=md.extRkm?md.extRkm*km*M:460;const v=Math.min(805,Math.max(460,base));est=v+ped*M;regra=`média ponderada das cotações externas (${md.extRkm?fmtR(md.extRkm)+'/km':'sem histórico'}) + 10%, dentro da faixa de R$ 460 a R$ 805 + pedágios`}
   else{conf=true;est=805+ped*M;estMax=1200+ped*M;regra='faixa de R$ 805 a R$ 1.200 + pedágios (ida e volta)'}
   if(est!=null&&refr){est*=COT.REFR;if(estMax!=null)estMax*=COT.REFR}
+  if(est!=null&&est<60){est=60;regra+=(regra?' — ':'')+'aplicado o valor mínimo de R$ 60,00'}
   const ref=estMax!=null?estMax:est;
   if(logMotivo)status='logistica';else if(cobr==null)status='sem valor';else status=cobr>=ref-0.005?'cobre':'abaixo';
   const faixa=estMax!=null?`${fmtR(est)} a ${fmtR(estMax)}`:fmtR(est);
@@ -1796,9 +1798,9 @@ function looksLikeList(wb){
  return false;
 }
 async function handleFiles(files){
- files=[...files];if(!files.length)return;
+  files=[...files];if(!files.length)return;
  if(!window.XLSX){notify('A biblioteca do Excel não carregou. Verifique a internet e recarregue (F5).','bad');return}
-  const parsed=[];
+ const parsed=[];
  for(const f of files){try{parsed.push({name:f.name,wb:XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true})})}catch(e){notify('Não consegui ler '+f.name,'bad')}}
  if(!parsed.length)return;
  if(parsed.length===1&&looksLikeList(parsed[0].wb)){
