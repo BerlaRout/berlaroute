@@ -226,11 +226,12 @@ body.modoCel header{gap:6px;padding:8px 10px}body.modoCel header .brand{font-siz
 
 <div class="modal" id="mCot"><div class="box" style="max-width:560px">
   <h2>💲 Cotar frete</h2>
-  <div class="hint">Estimativa de frete a partir da sede. Os valores já incluem a margem (5% até 399 kits, 15% nas demais) e os pedágios de ida e volta.</div>
+  <div class="hint">Estimativa de frete a partir da sede. Os valores já incluem a margem e os pedágios de ida e volta.</div>
   <div class="grid2">
    <label>Cliente</label><input type="text" id="cotCli" placeholder="opcional">
    <label>Endereço de entrega</label><input type="text" id="cotEnd" placeholder="Rua, número - bairro, cidade (ou CEP)">
    <label>Quantidade de kits</label><input type="number" id="cotKits" min="1" style="width:120px">
+   <label>Data da entrega</label><input type="date" id="cotData" style="width:160px">
    <label>Horário da entrega</label><input type="time" id="cotHora" style="width:120px">
    <label>Tipo</label><span><label style="margin-right:14px"><input type="radio" name="cotTipo" id="cotSeca" checked> Seca</label><label><input type="radio" name="cotTipo" id="cotRefr"> Refrigerada (+30%)</label></span>
    <label>Valor cobrado / disponível p/ frete (R$)</label><input type="number" id="cotVal" min="0" step="0.01" style="width:140px" placeholder="opcional">
@@ -1364,13 +1365,13 @@ async function cotMedias(){
  let c=0,n=0,ec=0,ek=0,en=0,kc=0,kk=0;
  for(const[d,P]of Object.entries(pl)){const R=(P&&P.resumo)||{};const ded=(P&&P.dedicadas)||{};
   for(const[vid,r]of Object.entries(R)){if(!r)continue;
-      if(d>=i30&&!ded[vid]&&r.custo>0&&r.n>0){c+=+r.custo;n+=+r.n;if(r.km>0&&!(+r.ped>0)){kc+=+r.custo;kk+=+r.km}}
+   if(d>=i30&&!ded[vid]&&r.custo>0&&r.n>0){c+=+r.custo;n+=+r.n;if(r.km>0&&!(+r.ped>0)){kc+=+r.custo;kk+=+r.km}}
    const t=(cfg().niveis||{})[r.nivel]||NIVEIS_PADRAO[r.nivel]||{};if(t.tipo==='cotacao'&&r.km>0&&r.custo>0){ec+=+r.custo;ek+=+r.km;en++}}}
  COT.cache={t:Date.now(),cpe:n?c/n:null,ckm:kk>=50?kc/kk:null,extRkm:ek?ec/ek:null,extN:en};return COT.cache}
 function abrirCot(){$('#cotRes').innerHTML='';$('#mCot').classList.add('on');setTimeout(()=>$('#cotEnd').focus(),50)}
 async function calcularCot(){
- const end=$('#cotEnd').value.trim(),kits=parseInt($('#cotKits').value,10),hora=$('#cotHora').value,refr=$('#cotRefr').checked,cobr=$('#cotVal').value===''?null:+$('#cotVal').value,cli=$('#cotCli').value.trim();
- const out=$('#cotRes');if(!end){out.innerHTML='<p class="bad">Informe o endereço de entrega.</p>';return}if(!(kits>0)){out.innerHTML='<p class="bad">Informe a quantidade de kits.</p>';return}
+ const dataE=$('#cotData').value,end=$('#cotEnd').value.trim(),kits=parseInt($('#cotKits').value,10),hora=$('#cotHora').value,refr=$('#cotRefr').checked,cobr=$('#cotVal').value===''?null:+$('#cotVal').value,cli=$('#cotCli').value.trim();
+ const out=$('#cotRes');if(!end){out.innerHTML='<p class="bad">Informe o endereço de entrega.</p>';return}if(!(kits>0)){out.innerHTML='<p class="bad">Informe a quantidade de kits.</p>';return}if(!dataE){out.innerHTML='<p class="bad">Informe a data da entrega.</p>';return}
  const bt=$('#cotCalc');bt.disabled=true;out.innerHTML='<p class="muted">Localizando o endereço e calculando o trajeto…</p>';
  try{
   let g=await geocodeAddr(end+', Brasil',end);if(!g)g=await geocodeAddr(end+', Brasil',null);/* 2ª tentativa sem filtro de cidade (endereços fora de SP) */if(!g){out.innerHTML='<p class="bad">Não encontrei esse endereço. Confira rua, número e cidade (ou coloque o CEP).</p>';return}
@@ -1378,13 +1379,18 @@ async function calcularCot(){
   const volta=await rotaOSRM([[g.lat,g.lng],[d.lat,d.lng]]);
   const pi=pedagiosNaRota(ida.geom,cfg()),pv=volta?pedagiosNaRota(volta.geom,cfg()):pi;const ped=(pi.total||0)+(pv.total||0);
   const km=ida.km;const cidade=await cotCidade(g.lat,g.lng);const rmsp=cidade?COT_RMSP.has(nrm(cidade)):hav({lat:-23.5505,lng:-46.6333},g)<35;
-  const md=await cotMedias();const M=COT.M;let est=null,estMax=null,regra='',status='',conf=false,logMotivo='';
+  const md=await cotMedias();const M=1.10;let est=null,estMax=null,regra='',status='',conf=false,logMotivo='';
+  const hAnt=(new Date(dataE+'T'+(hora||'08:00')+':00')-Date.now())/3600000;const avisos=[];
+  const prec48=!rmsp||kits>=1000;
+  if(prec48)avisos.push(hAnt<48?'⚠️ Prazo menor que 48h: '+(rmsp?'entregas de 1.000 kits ou mais':'entregas fora da região metropolitana')+' precisam ser cotadas e avisadas à Logística com no mínimo 48h de antecedência.':'📞 '+(rmsp?'Entrega de 1.000 kits ou mais':'Entrega fora da região metropolitana')+': cotar e avisar a Logística com no mínimo 48h de antecedência.');
   if(kits>=2000)logMotivo='2.000 kits ou mais';
-  else if(hora&&hora>'14:00')logMotivo='entrega após as 14h';
-   else if(kits<400){const M5=1.05,rk=md.ckm||COT.RKM;est=(km*rk+ped)*M5;regra=`${fmtKm(km)} × ${fmtR(rk)}/km (${md.ckm?'custo médio do km nos últimos 30 dias, rotas sem pedágio':'tarifa padrão, sem histórico'})${ped?' + pedágios (ida e volta)':''} + 5%`}
-  else if(rmsp){if(kits<1000){est=(tarifaCusto({nivel:'PRIME'},km,cfg().niveis)+ped)*M;regra='1 saída PRIME + pedágios (ida e volta) + 15%'}else{est=(400+ped)*M;estMax=(700+ped)*M;regra='frete dedicado (R$ 400 a R$ 700) + pedágios (ida e volta) + 15%'}}
-  else if(md.extN>=5&&md.extRkm){est=(md.extRkm*km+ped)*M;conf=true;regra=`média das cotações externas (${fmtR(md.extRkm)}/km em ${md.extN} viagens) × ${fmtKm(km)} + pedágios + 15%`}
-  else logMotivo='fora da região metropolitana, ainda sem histórico de cotações externas';
+  else if(hora&&hora>'14:00'){logMotivo='entrega após as 14h — cotar com a Logística com no mínimo 24h de antecedência';if(hAnt<24)avisos.push('⚠️ Prazo menor que 24h para entrega após as 14h.')}
+  else if(kits<400){const M5=1.05,rk=md.ckm||COT.RKM;est=(km*rk+ped)*M5;regra=`${fmtKm(km)} × ${fmtR(rk)}/km (${md.ckm?'custo médio do km nos últimos 30 dias, rotas sem pedágio':'tarifa padrão, sem histórico'})${ped?' + pedágios (ida e volta)':''} + 5%`}
+  else if(kits<1000){if(rmsp){est=(tarifaCusto({nivel:'PRIME'},km,cfg().niveis)+ped)*M;regra='1 saída PRIME + pedágios (ida e volta) + 10%'}
+   else if(md.extN>=5&&md.extRkm){est=(md.extRkm*km+ped)*M;conf=true;regra=`média das cotações externas (${fmtR(md.extRkm)}/km em ${md.extN} viagens) × ${fmtKm(km)} + pedágios + 10%`}
+   else logMotivo='fora da região metropolitana, ainda sem histórico de cotações externas'}
+  else if(rmsp){conf=true;const base=md.extRkm?md.extRkm*km*M:460;const v=Math.min(805,Math.max(460,base));est=v+ped*M;regra=`média ponderada das cotações externas (${md.extRkm?fmtR(md.extRkm)+'/km':'sem histórico'}) + 10%, dentro da faixa de R$ 460 a R$ 805 + pedágios`}
+  else{conf=true;est=805+ped*M;estMax=1200+ped*M;regra='faixa de R$ 805 a R$ 1.200 + pedágios (ida e volta)'}
   if(est!=null&&refr){est*=COT.REFR;if(estMax!=null)estMax*=COT.REFR}
   const ref=estMax!=null?estMax:est;
   if(logMotivo)status='logistica';else if(cobr==null)status='sem valor';else status=cobr>=ref-0.005?'cobre':'abaixo';
@@ -1395,9 +1401,12 @@ async function calcularCot(){
    if(conf)h+=`<p class="small" style="color:var(--warn);margin:2px 0"><b>Estimativa: confirmar com a Logística.</b></p>`;
    if(status==='cobre')h+=`<p style="color:var(--ok);font-weight:700;margin:6px 0">✅ O valor cobrado (${fmtR(cobr)}) cobre o frete — sobra ${fmtR(cobr-ref)}.</p>`;
    else if(status==='abaixo')h+=`<p style="color:var(--bad);font-weight:700;margin:6px 0">⚠️ O valor cobrado (${fmtR(cobr)}) está ${fmtR(ref-cobr)} abaixo do estimado${estMax!=null?' (topo da faixa)':''}.</p>`;}
-  h+=`<div class="small muted" style="line-height:1.6;margin-top:6px">📍 ${esc(g.label||end)}${cidade?' · '+esc(cidade):''} · ${rmsp?'região metropolitana':'fora da região metropolitana'}<br>🛣️ ${fmtKm(km)} (só ida) · pedágios ida e volta: ${ped?fmtR(ped):'nenhum'}${(pi.lista||[]).length?' ('+pi.lista.map(x=>esc(x.n)).join(', ')+')':''}${regra?'<br>🧮 '+regra:''}</div></div>`;
+  for(const a of avisos)h+=`<p class="small" style="color:var(--warn);font-weight:600;margin:4px 0">${esc(a)}</p>`;
+  const soCom=document.body.classList.contains('modoComercial');
+  if(soCom)h+=`<div class="small muted" style="line-height:1.6;margin-top:6px">📍 ${esc(g.label||end)}</div></div>`;
+  else h+=`<div class="small muted" style="line-height:1.6;margin-top:6px">📍 ${esc(g.label||end)}${cidade?' · '+esc(cidade):''} · ${rmsp?'região metropolitana':'fora da região metropolitana'}<br>🛣️ ${fmtKm(km)} (só ida) · pedágios ida e volta: ${ped?fmtR(ped):'nenhum'}${(pi.lista||[]).length?' ('+pi.lista.map(x=>esc(x.n)).join(', ')+')':''}${regra?'<br>🧮 '+regra:''}</div></div>`;
   out.innerHTML=h;
-  const row={autor:quemSou()||null,cliente:cli||null,endereco:end,lat:g.lat,lng:g.lng,cidade:cidade||null,regiao:rmsp?'RMSP':'fora',km:+km.toFixed(2),kits,horario:hora||null,refrigerada:refr,pedagio:+ped.toFixed(2),estimado:est!=null?+est.toFixed(2):null,estimado_max:estMax!=null?+estMax.toFixed(2):null,cobrado:cobr,status,regra:logMotivo?'Cotar com a Logística: '+logMotivo:regra};
+  const row={autor:quemSou()||null,cliente:cli||null,endereco:end,lat:g.lat,lng:g.lng,cidade:cidade||null,regiao:rmsp?'RMSP':'fora',km:+km.toFixed(2),kits,horario:(dataE?dataE.split('-').reverse().join('/')+' ':'')+(hora||''),refrigerada:refr,pedagio:+ped.toFixed(2),estimado:est!=null?+est.toFixed(2):null,estimado_max:estMax!=null?+estMax.toFixed(2):null,cobrado:cobr,status,regra:logMotivo?'Cotar com a Logística: '+logMotivo:regra};
   COT.ultimo=row;
   if(NET&&typeof sessao!=='undefined'&&sessao){try{await sb('/rest/v1/cotacoes_frete',{method:'POST',body:row,prefer:'return=minimal'})}catch(e){out.insertAdjacentHTML('beforeend','<p class="small muted">(cotação não ficou salva no histórico: '+esc(e.message||e)+')</p>')}}
  }catch(e){out.innerHTML='<p class="bad">Erro ao calcular: '+esc(e.message||e)+'</p>'}finally{bt.disabled=false}}
@@ -1789,7 +1798,7 @@ function looksLikeList(wb){
 async function handleFiles(files){
  files=[...files];if(!files.length)return;
  if(!window.XLSX){notify('A biblioteca do Excel não carregou. Verifique a internet e recarregue (F5).','bad');return}
- const parsed=[];
+  const parsed=[];
  for(const f of files){try{parsed.push({name:f.name,wb:XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true})})}catch(e){notify('Não consegui ler '+f.name,'bad')}}
  if(!parsed.length)return;
  if(parsed.length===1&&looksLikeList(parsed[0].wb)){
