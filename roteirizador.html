@@ -1904,13 +1904,23 @@ async function buscarBaixas(manual){
    else if(b.status==='foto'){x.fotos=x.fotos||[];for(const f of (b.fotos||[])){const u=fotoUrl(f.path);if(!x.fotos.some(y=>y.url===u))x.fotos.push({tipo:f.tipo,url:u})}if(!esc_&&x.cel==null)x.cel=true}
    else{x.co=hh;x.est=b.status==='entregue'?'completed':'failed';x.com=b.obs||(esc_?'':x.com||'');x.fotos=(x.fotos||[]).filter(y=>!(b.fotos||[]).some(f=>fotoUrl(f.path)===y.url)).concat((b.fotos||[]).map(f=>({tipo:f.tipo,url:fotoUrl(f.path)})));if(b.lat!=null)x.pos=[b.lat,b.lng];x.cel=!esc_;x.por=esc_?(b.autor||'escritório'):''}
    n++}
-  save();if(n){renderRoutes();if($('#mPE').classList.contains('on'))renderPE();if(!document.body.classList.contains('modoCel')&&!inicial)notify(`📲 ${n} baixa(s) recebida(s) do celular dos motoristas`)}else if(manual)notify('Nenhuma baixa nova no momento');
+  save();try{buscarDiagCel()}catch(e){}if(n){renderRoutes();if($('#mPE').classList.contains('on'))renderPE();if(!document.body.classList.contains('modoCel')&&!inicial)notify(`📲 ${n} baixa(s) recebida(s) do celular dos motoristas`)}else if(manual)notify('Nenhuma baixa nova no momento');
  }catch(e){if(manual)notify('Não consegui buscar as baixas: '+(e.message||e),'bad')}
  finally{celBusy=false}
 }
-setInterval(()=>{if(celOk()&&Object.keys(plan().rotaTokens||{}).length)buscarBaixas(false)},45000);
+setInterval(()=>{if(celOk()&&(Object.keys(plan().rotaTokens||{}).length||Object.keys(plan().routes||{}).length))buscarBaixas(false)},45000);
 function podeBaixar(){return !NET||!!(perfil&&['admin','operador'].includes(perfil.papel))}
-function htmlBaixaStop(sid){const b=(plan().baixa||{})[sid];const pode=podeBaixar()&&routeOf(sid)&&plan().data<=isoHoje();
+let DIAGCEL={},diagOff=false,diagT=0;
+async function buscarDiagCel(){if(!NET||diagOff||!(typeof sessao!=='undefined'&&sessao)||Date.now()-diagT<30000)return;diagT=Date.now();
+ try{const rows=(await sbRpc('listar_eventos_u',{p_data:plan().data}))||[];const m={};for(const r of rows){if(!r.parada_id)continue;(m[r.parada_id]=m[r.parada_id]||[]).push(r)}
+  const ch=JSON.stringify(m)!==JSON.stringify(DIAGCEL);DIAGCEL=m;if(ch)renderRoutes()}catch(e){if(/listar_eventos_u|function|schema|permiss/i.test(String(e&&e.message||e)))diagOff=true}}
+const DIAG_TXT={upload_erro:'erro ao enviar foto',foto_descartada:'foto recusada pelo servidor',camera_retorno_perdido:'foto perdida ao voltar da câmera',camera_erro:'câmera não abriu',foto_erro_preparar:'foto não abriu no celular',baixa_sem_foto:'motorista confirmou a baixa sem foto',camera_captura_vazia:'captura da câmera falhou'};
+function diagNota(sid,b){const ev=DIAGCEL[sid];if(!ev)return'';const ruins=ev.filter(e=>DIAG_TXT[e.evento]);if(!ruins.length)return'';
+ const tipos=new Set((b&&b.fotos||[]).map(f=>f.tipo));if(tipos.has('caixas')&&tipos.has('os'))return'';
+ const u=ruins[ruins.length-1];const hh=hmLocal(u.criado_em);const tudo=ruins.map(e=>hmLocal(e.criado_em)+' '+(DIAG_TXT[e.evento])+(e.detalhe?' — '+e.detalhe:'')).join('\n');
+ return `<br><span class="small int" style="color:var(--bad);font-weight:600" title="${esc(tudo)}">📵 Celular: ${DIAG_TXT[u.evento]} às ${hh}${u.detalhe?` <span style="font-weight:400">— ${esc(String(u.detalhe).slice(0,90))}</span>`:''}${ruins.length>1?` (${ruins.length} registros)`:''}</span>`}
+function htmlBaixaStop(sid){return htmlBaixaStop0(sid)+diagNota(sid,(plan().baixa||{})[sid])}
+function htmlBaixaStop0(sid){const b=(plan().baixa||{})[sid];const pode=podeBaixar()&&routeOf(sid)&&plan().data<=isoHoje();
  const ed=t=>pode?` <button class="sm ghost bxed" data-bxed="${sid}" title="Dar baixa, corrigir ou anexar foto pelo escritório">✏️ ${t}</button>`:'';
  if(!b||((!b.est||b.est==='pending')&&!b.ci&&!(b.fotos||[]).length))return ed('dar baixa')?'<br>'+ed('dar baixa').trim():'';const dz=ed('editar baixa');
  const ft=(b.fotos||[]).map(f=>`<a href="${esc(f.url)}" target="_blank" rel="noopener">📷 ${f.tipo==='os'?'OS':f.tipo==='caixas'?'caixas':'foto'}</a>`).join(' ');
