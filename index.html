@@ -66,12 +66,21 @@ button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:14px;cur
 @keyframes pis{0%{box-shadow:0 0 0 0 rgba(22,163,74,.6)}100%{box-shadow:0 0 0 12px rgba(22,163,74,0)}}
 .b-ini{width:100%;background:#16a34a;color:#fff;font-size:18px}
 .b-fim{width:100%;background:#fff;color:#14201a;border:2px solid #14201a;margin-top:10px}
+#cam{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
+#cam.on{display:flex}
+#cam video{flex:1;width:100%;min-height:0;object-fit:contain;background:#000}
+#cam .cb{display:flex;gap:10px;padding:14px;background:#111}
+#cam .cb button{flex:1}
+#cam .tit{color:#fff;padding:12px 14px;font-weight:700;background:#111}
+.b-tirar{background:#16a34a;color:#fff;font-size:18px}.b-canc{background:#374151;color:#fff}
+.lnkcam{display:block;text-align:center;color:#9ca3af;font-size:13px;padding:0 14px 14px;background:#111;text-decoration:underline}
 </style>
 </head>
 <body>
 <header><div style="display:flex;align-items:center;gap:8px;font-size:13px;opacity:.9;margin-bottom:6px"><svg class="lg" viewBox="0 0 52 52" aria-hidden="true"><rect width="52" height="52" rx="14" fill="#fff"/><path d="M17 40V12h10a7 7 0 0 1 0 14H17h12a7 7 0 0 1 0 14H17" fill="none" stroke="#14532d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="40" r="3.5" fill="#f59e0b"/><circle cx="29" cy="40" r="3.5" fill="#14532d"/></svg><span>Berla<b>Route</b></span></div><h1 id="t">Carregando…</h1><div class="sub" id="s"></div><div class="bar"><i id="pg"></i></div></header>
 <main id="m"><div class="msg">Carregando suas entregas…</div></main>
 <div id="toast"></div>
+<div id="cam"><div class="tit" id="camTit">📸 Foto</div><video id="camV" playsinline autoplay muted></video><div class="cb"><button class="b-canc" data-camcanc="1">Cancelar</button><button class="b-tirar" data-camtirar="1">📸 Tirar foto</button></div><a class="lnkcam" href="#" data-camnativa="1">A câmera não abriu? Usar a câmera do celular</a></div>
 <script>
 "use strict";
 var CFG={url:'https://nuicnpxpuhlbmfrmdirf.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im51aWNucHhwdWhsYm1mcm1kaXJmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0NTA5MjEsImV4cCI6MjEwNzAyNjkyMX0.epWBD3u8JwjRWllQFJovBO5d4WX42xzXTKsnb9HnJwc'};
@@ -85,6 +94,7 @@ function toast(t,bad){var e=$('#toast');e.textContent=t;e.className=bad?'bad':''
 function hora(iso){var d=new Date(iso);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
 function rpc(fn,body){return fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':CFG.key,'Authorization':'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}if(!r.ok)throw new Error((j&&(j.message||j.hint))||('erro '+r.status));return j})})}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+var EVT_OFF=false;function evento(parada,ev,det){if(EVT_OFF||!TOKEN)return;try{rpc('registrar_evento',{p_id:TOKEN,p_parada:parada||null,p_evento:ev,p_detalhe:det==null?null:String(det).slice(0,300)}).catch(function(e){if(/registrar_evento|function|schema|404/i.test(String(e&&e.message)))EVT_OFF=true})}catch(e){}}
 function salvarLocal(){try{localStorage.setItem('kle_m_'+TOKEN,JSON.stringify({estado:estado}))}catch(e){}}
 function carregar(){
  if(!TOKEN){$('#m').innerHTML='<div class="msg">Link inválido. Peça o link da rota de novo.</div>';$('#t').textContent='BerlaRoute';return}
@@ -92,7 +102,7 @@ function carregar(){
   if(!r){$('#m').innerHTML='<div class="msg">Rota não encontrada ou expirada. Fale com a logística.</div>';$('#t').textContent='BerlaRoute';return}
   rota=r;estado={};
   aplicarBaixas(r.baixas);
-  render();ligarGps();if(rota.inicio&&!rota.fim)lerPos().then(function(){enviarPos(true)});executarAcao();carregarFilaSalva();
+  render();ligarGps();if(rota.inicio&&!rota.fim)lerPos().then(function(){enviarPos(true)});executarAcao();carregarFilaSalva();carregarRascunhos();checarRetornoCamera();evento(null,'abriu',(navigator.userAgent||'').slice(0,220));
  }).catch(function(e){$('#m').innerHTML='<div class="msg">Sem conexão para carregar a rota.<br><br><button class="b-ok" onclick="carregar()">Tentar de novo</button></div>'});
 }
 function render(){
@@ -159,10 +169,10 @@ function iniciarRoteiro(auto){if(gpsOcup||!rota||rota.inicio)return;gpsOcup=true
 }).catch(function(e){gpsOcup=false;render();toast(/function|schema/i.test(String(e.message))?'Função de GPS ainda não instalada no servidor. Avise a logística.':'Não consegui iniciar: '+e.message,true)})}
 function encerrarRoteiro(pend){if(gpsOcup||!rota||!rota.inicio||rota.fim)return;var auto=pend==='auto';if(!auto&&+pend>0&&!confirm('Ainda há '+pend+' entrega(s) sem baixa. Encerrar o roteiro mesmo assim?'))return;if(!auto&&+pend===0&&!confirm('Encerrar o roteiro agora?'))return;
  gpsOcup=true;render();lerPos().then(function(p){return rpc('encerrar_rota',{p_id:TOKEN,p_lat:p?p.lat:null,p_lng:p?p.lng:null,p_prec:p?p.prec:null})}).then(function(r){rota.fim=r.fim;rota.inicio=r.inicio;gpsOcup=false;desligarGps();render();toast(auto?'🏁 Última entrega concluída — roteiro finalizado às '+hora(r.fim)+'. Obrigado!':'🏁 Roteiro encerrado às '+hora(r.fim)+'. Obrigado!')}).catch(function(e){gpsOcup=false;render();toast('Não consegui encerrar: '+e.message,true)})}
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&rota&&rota.inicio&&!rota.fim){desligarGps();ligarGps();lerPos().then(function(){enviarPos(true);render()})}});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&CAM.stream)fecharCam();if(document.visibilityState==='visible'&&rota&&rota.inicio&&!rota.fim){desligarGps();ligarGps();lerPos().then(function(){enviarPos(true);render()})}});
 function nomeFoto(t){return t==='os'?'OS assinada':t==='caixas'?'caixas':'foto'}
 function seletorFoto(pid,tipo,f,fok){var sel=f[tipo],ok=fok[tipo],nm=tipo==='os'?'da OS assinada':'das caixas no local';
- return '<div class="foto'+(sel||ok?' done':'')+'"><img src="'+(sel?sel.url:'')+'"><div class="fnm">📷 Foto '+nm+(ok&&!sel?' — já enviada ✓':sel?' ✓':'')+'</div><div class="fbt"><label class="fb cam"><input type="file" accept="image/*" capture="environment" data-foto="'+pid+'|'+tipo+'">📸 Câmera</label><label class="fb gal"><input type="file" accept="image/*" data-foto="'+pid+'|'+tipo+'">🖼️ Galeria</label></div></div>'}
+ return '<div class="foto'+(sel||ok?' done':'')+'"><img src="'+(sel?sel.url:'')+'"><div class="fnm">📷 Foto '+nm+(ok&&!sel?' — já enviada ✓':sel?' ✓':'')+'</div><div class="fbt"><button type="button" class="fb cam" data-cam="'+pid+'|'+tipo+'">📸 Câmera</button><input type="file" accept="image/*" capture="environment" data-foto="'+pid+'|'+tipo+'" data-nativa="1" style="display:none"><label class="fb gal"><input type="file" accept="image/*" data-foto="'+pid+'|'+tipo+'">🖼️ Galeria</label></div></div>'}
 function aplicarBaixas(bs){(bs||[]).forEach(function(b){var e=estado[b.parada_id]=estado[b.parada_id]||{};e.fotosOk=e.fotosOk||{};(b.fotos||[]).forEach(function(x){if(x&&x.tipo)e.fotosOk[x.tipo]=true});
  if(b.status==='chegada')e.chegada=b.criado_em;else if(b.status==='desfeita'){delete e.chegada;if(!e.pendente){delete e.status;delete e.quando;delete e.obs}}else if(b.status==='foto'){}else if(!e.pendente){e.status=b.status;e.quando=b.criado_em;e.obs=b.obs}})}
 function lerImagem(file,M){M=M||1600;
@@ -186,7 +196,7 @@ function reduzir(file){
   throw new Error('Foto muito grande ('+Math.round(file.size/1048576)+' MB). Toque em 📸 Câmera e tire a foto na hora.')})})}
 function gps(){return new Promise(function(ok){if(!navigator.geolocation)return ok(null);var t=setTimeout(function(){ok(null)},6000);navigator.geolocation.getCurrentPosition(function(p){clearTimeout(t);ok({lat:p.coords.latitude,lng:p.coords.longitude})},function(){clearTimeout(t);ok(null)},{enableHighAccuracy:true,timeout:6000,maximumAge:60000})})}
 function comTempo(pr,ms){return Promise.race([pr,new Promise(function(_,no){setTimeout(function(){no(new Error('tempo esgotado'))},ms)})])}
-function subir(blob,path){return fetch(CFG.url+'/storage/v1/object/baixas/'+path,{method:'POST',headers:{'apikey':CFG.key,'Authorization':'Bearer '+CFG.key,'Content-Type':blob.type||'image/jpeg'},body:blob}).then(function(r){if(!r.ok&&r.status!==409)return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(e){}var m=(j&&(j.message||j.error))||t||'';var er=new Error('servidor recusou a foto ('+r.status+(m?': '+String(m).slice(0,80):'')+')');er.recusada=r.status>=400&&r.status<500;throw er})})}
+function subir(blob,path){return fetch(CFG.url+'/storage/v1/object/baixas/'+path,{method:'POST',headers:{'apikey':CFG.key,'Authorization':'Bearer '+CFG.key,'Content-Type':blob.type||'image/jpeg'},body:blob}).then(function(r){if(!r.ok&&r.status!==409)return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(e){}var m=(j&&(j.message||j.error))||t||'';var er=new Error((r.status>=500?'servidor fora do ar (':'servidor recusou a foto (')+r.status+(m?': '+String(m).slice(0,80):'')+')');er.recusada=[400,413,415,422].indexOf(r.status)>=0;throw er})})}
 /* foto recusada pelo servidor (tamanho/formato): reduz mais forte e tenta de novo */
 function reduzirForte(blob){return lerImagem(blob,1024).then(function(img){var k=Math.min(1,1024/Math.max(img.width,img.height));var c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));c.getContext('2d').drawImage(img,0,0,c.width,c.height);return new Promise(function(ok,er){c.toBlob(function(b){b&&b.size>1000?ok(b):er(new Error('foto'))},'image/jpeg',0.6)})})}
 function subirFoto(x){return comTempo(subir(x.blob,x.path),60000).then(function(){x.subiu=true;delete x.erro},function(e){
@@ -194,11 +204,34 @@ function subirFoto(x){return comTempo(subir(x.blob,x.path),60000).then(function(
   if(!x.forte&&x.blob&&x.blob.size>250000){x.forte=1;return reduzirForte(x.blob).then(function(b){x.blob=b;x.path=x.path.replace(/\.[a-z]+$/,'.jpg')}).catch(function(){}).then(function(){x.erro=String(e&&e.message||e)})}
   x.erro=String(e&&e.message||e);x.recusada=!!(e&&e.recusada)})}
 /* fila guardada no celular (IndexedDB): nada se perde se fechar a página ou ficar sem sinal */
-var IDB=null;function idb(){return new Promise(function(ok){if(IDB)return ok(IDB);try{var r=indexedDB.open('berlaroute_fila',1);r.onupgradeneeded=function(){r.result.createObjectStore('fila',{keyPath:'k'})};r.onsuccess=function(){IDB=r.result;ok(IDB)};r.onerror=function(){ok(null)}}catch(e){ok(null)}})}
+var IDB=null;function idb(){return new Promise(function(ok){if(IDB)return ok(IDB);try{var r=indexedDB.open('berlaroute_fila',2);r.onupgradeneeded=function(){var db=r.result;if(!db.objectStoreNames.contains('fila'))db.createObjectStore('fila',{keyPath:'k'});if(!db.objectStoreNames.contains('rascunho'))db.createObjectStore('rascunho',{keyPath:'k'})};r.onsuccess=function(){IDB=r.result;ok(IDB)};r.onerror=function(){ok(null)};r.onblocked=function(){ok(null)}}catch(e){ok(null)}})}
+function rascPut(pid,tipo,it){return idb().then(function(db){if(!db)return;return new Promise(function(ok){try{var t=db.transaction('rascunho','readwrite');t.objectStore('rascunho').put({k:TOKEN+'|'+pid+'|'+tipo,token:TOKEN,pid:pid,tipo:tipo,blob:it.blob,path:it.path});t.oncomplete=ok;t.onerror=ok}catch(e){ok()}})})}
+function rascDel(pid,tipos){return idb().then(function(db){if(!db)return;return new Promise(function(ok){try{var t=db.transaction('rascunho','readwrite');(tipos||['caixas','os']).forEach(function(tp){t.objectStore('rascunho').delete(TOKEN+'|'+pid+'|'+tp)});t.oncomplete=ok;t.onerror=ok}catch(e){ok()}})})}
+function carregarRascunhos(){idb().then(function(db){if(!db)return;try{var rq=db.transaction('rascunho','readonly').objectStore('rascunho').getAll();rq.onsuccess=function(){var n=0;(rq.result||[]).forEach(function(x){if(x.token!==TOKEN||!x.blob)return;var e=estado[x.pid]||{};if(e.status&&!e.pendente){rascDel(x.pid,[x.tipo]);return}var f=fotos[x.pid]=fotos[x.pid]||{};if(!f[x.tipo]){f[x.tipo]={blob:x.blob,url:URL.createObjectURL(x.blob),path:x.path};n++}});if(n){render();toast('📷 '+n+' foto(s) que você já tinha tirado foram recuperadas');evento(null,'rascunho_recuperado',String(n))}}}catch(e){}})}
+/* câmera do celular (app externo): se o celular fechar a página para economizar memória, a foto se perde — avisa o motorista */
+function marcarCamera(pid,tipo){try{sessionStorage.setItem('kle_cam',JSON.stringify({tk:TOKEN,pid:pid,tipo:tipo,t:Date.now()}))}catch(e){}}
+function limparCamera(){try{sessionStorage.removeItem('kle_cam')}catch(e){}}
+function checarRetornoCamera(){var c=null;try{c=JSON.parse(sessionStorage.getItem('kle_cam')||'null')}catch(e){}limparCamera();if(!c||c.tk!==TOKEN||Date.now()-c.t>15*60000)return;
+ evento(c.pid,'camera_retorno_perdido',c.tipo);aberto=c.pid;render();toast('⚠ A foto não voltou da câmera (o celular fechou a página). Toque em 📸 Câmera de novo — ela abre aqui dentro da página.',true)}
+/* câmera dentro da página: não sai do navegador, então o celular não fecha a página */
+var CAM={stream:null,pid:null,tipo:null};
+function abrirCam(pid,tipo){CAM.pid=pid;CAM.tipo=tipo;$('#camTit').textContent='📸 Foto '+(tipo==='os'?'da OS assinada':'das caixas no local');var v=$('#camV');v.style.display='';$('#cam').classList.add('on');
+ if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){camFalhou('câmera não suportada neste navegador');return}
+ navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(st){if(!$('#cam').classList.contains('on')){st.getTracks().forEach(function(t){t.stop()});return}CAM.stream=st;v.srcObject=st;var pl=v.play();if(pl&&pl.catch)pl.catch(function(){})})
+ .catch(function(e){evento(pid,'camera_erro',(e&&e.name)+': '+(e&&e.message));camFalhou(e&&e.name==='NotAllowedError'?'a permissão da câmera foi negada':'a câmera não abriu aqui')})}
+function camFalhou(motivo){$('#camV').style.display='none';$('#camTit').innerHTML='⚠ '+esc(motivo)+'.<br><span style="font-weight:400;font-size:14px">Toque no link abaixo para usar a câmera do celular. Para liberar aqui: ⚙ ao lado do endereço › Permissões › Câmera › Permitir.</span>'}
+function fecharCam(){try{if(CAM.stream)CAM.stream.getTracks().forEach(function(t){t.stop()})}catch(e){}CAM.stream=null;try{$('#camV').srcObject=null}catch(e){}$('#cam').classList.remove('on')}
+function tirarFoto(){var v=$('#camV');if(!CAM.stream||!v.videoWidth){toast('Aguarde a câmera abrir',true);return}
+ var M=1280,w=v.videoWidth,h=v.videoHeight,k=Math.min(1,M/Math.max(w,h));var c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext('2d').drawImage(v,0,0,c.width,c.height);var pid=CAM.pid,tipo=CAM.tipo;
+ c.toBlob(function(b){fecharCam();if(!b||b.size<1000){toast('Não consegui capturar a foto, tente de novo',true);evento(pid,'camera_captura_vazia',null);return}fotoPronta(pid,tipo,b,'cam')},'image/jpeg',0.72)}
+function fotoPronta(pid,tipo,b,origem){var f=fotos[pid]=fotos[pid]||{};var ty=b.type||'image/jpeg';var ext=/png/.test(ty)?'png':/webp/.test(ty)?'webp':/hei[cf]/.test(ty)?'heic':'jpg';
+ var it={blob:b,url:URL.createObjectURL(b),path:TOKEN+'/'+pid+'/'+tipo+'_'+uid()+'.'+ext};var e=estado[pid]||{};evento(pid,'foto_pronta',tipo+' '+Math.round(b.size/1024)+'KB '+ty+' '+(origem||''));
+ if(e.status&&!e.pendente){enfileirar(pid,'foto',null,[{tipo:tipo,blob:it.blob,path:it.path}]);toast('Foto salva ✓ — enviando…')}  // baixa já feita: envia na hora, sem botão extra
+ else{if(f[tipo]&&f[tipo].url){try{URL.revokeObjectURL(f[tipo].url)}catch(x){}}f[tipo]=it;rascPut(pid,tipo,it);aberto=pid;render();toast('Foto pronta ✓')}}
 function filaPut(it){return idb().then(function(db){if(!db)return;return new Promise(function(ok){try{var t=db.transaction('fila','readwrite');t.objectStore('fila').put({k:it.k,token:it.token,parada:it.parada,status:it.status,obs:it.obs,pos:it.pos,quando:it.quando,fotos:it.fotos.map(function(x){return{tipo:x.tipo,blob:x.blob,path:x.path,subiu:!!x.subiu}})});t.oncomplete=ok;t.onerror=ok}catch(e){ok()}})})}
 function filaDel(k){return idb().then(function(db){if(!db)return;return new Promise(function(ok){try{var t=db.transaction('fila','readwrite');t.objectStore('fila').delete(k);t.oncomplete=ok;t.onerror=ok}catch(e){ok()}})})}
 function carregarFilaSalva(){idb().then(function(db){if(!db)return;try{var rq=db.transaction('fila','readonly').objectStore('fila').getAll();rq.onsuccess=function(){var its=(rq.result||[]).filter(function(x){return x.token===TOKEN&&!fila.some(function(y){return y.k===x.k})}).sort(function(a,b){return String(a.quando).localeCompare(String(b.quando))});
- its.forEach(function(it){fila.push(it);if(it.status==='entregue'||it.status==='fracassada'){var e=estado[it.parada]=estado[it.parada]||{};if(!e.status){e.pendente=true;e.status=it.status;e.quando=it.quando;e.obs=it.obs}}});if(its.length){render();processarFila()}}}catch(e){}})}
+ its.forEach(function(it){fila.push(it);if(it.status==='entregue'||it.status==='fracassada'){var e=estado[it.parada]=estado[it.parada]||{};if(!e.status){e.pendente=true;e.status=it.status;e.quando=it.quando;e.obs=it.obs}}});if(its.length){evento(null,'fila_restaurada',its.length+' item(ns), '+its.reduce(function(a,x){return a+(x.fotos||[]).length},0)+' foto(s)');render();processarFila()}}}catch(e){}})}
 var retryT=null;function agendarRetry(){clearTimeout(retryT);retryT=setTimeout(processarFila,20000)}
 window.addEventListener('online',function(){setTimeout(processarFila,1500)});
 var fotoErro={},ultimoErro='';
@@ -209,7 +242,9 @@ function processarFila(){
   // foto que o servidor recusou mesmo reduzida: tira da fila e avisa (não fica "aguardando sinal" para sempre)
   var rec=it.fotos.filter(function(x){return !x.subiu&&x.recusada});
   if(rec.length){it.fotos=it.fotos.filter(function(x){return x.subiu||!x.recusada});fotoErro[it.parada]='A foto '+rec.map(function(x){return nomeFoto(x.tipo)}).join(' e ')+' não foi aceita: '+rec[0].erro+'. Tire de novo pelo 📸 Câmera.';toast(fotoErro[it.parada],true)}
+  if(rec.length)evento(it.parada,'foto_descartada',rec.map(function(x){return x.tipo+': '+x.erro}).join(' | '));
   var ne=it.fotos.find(function(x){return !x.subiu&&x.erro});ultimoErro=ne?ne.erro:'';
+  if(ne){it._log=(it._log||0)+1;if(it._log<=3)evento(it.parada,'upload_erro','tentativa '+it._log+' '+ne.tipo+' '+Math.round(((ne.blob&&ne.blob.size)||0)/1024)+'KB: '+ne.erro+(navigator.onLine===false?' (sem internet)':''))}
   if(pend.length)filaPut(it);
   if(it.status==='foto'&&!it.fotos.length){fila.shift();filaDel(it.k);enviando=false;render();setTimeout(processarFila,300);return null}
   var ok=it.fotos.filter(function(x){return x.subiu}),nok=it.fotos.filter(function(x){return !x.subiu});
@@ -221,7 +256,7 @@ function processarFila(){
   var qd=x.res.quando||x.res.criado_em||it.quando;
   if(it.status==='chegada'){e.chegada=qd;toast('📍 Chegada registrada')}
   else if(it.status==='foto'){toast('📷 Foto enviada')}
-  else{e.status=it.status;e.quando=qd;e.obs=it.obs;e.pendente=false;if(fotos[it.parada]){var fo=fotos[it.parada];delete fo.caixas;delete fo.os;delete fo.fx;delete fo.motivo;delete fo.obs}aberto=null;
+  else{e.status=it.status;e.quando=qd;e.obs=it.obs;e.pendente=false;if(fotos[it.parada]){var fo=fotos[it.parada];delete fo.caixas;delete fo.os;delete fo.fx;delete fo.motivo;delete fo.obs}rascDel(it.parada);aberto=null;
    toast(it.status==='entregue'?(x.ok.length>=2||x.nok.length?'✅ Baixa enviada!':'✅ Baixa enviada! Lembre de enviar as fotos depois.'):'Entrega fracassada registrada')}
   if(x.nok.length){var nv={k:uid(),token:TOKEN,parada:it.parada,status:'foto',obs:null,pos:null,quando:null,fotos:x.nok.map(function(f){return{tipo:f.tipo,blob:f.blob,path:f.path}})};fila.push(nv);filaPut(nv);
    if(it.status!=='foto')toast('✅ Baixa registrada — '+x.nok.length+' foto(s) ficaram salvas e serão enviadas quando o sinal melhorar')}
@@ -233,7 +268,8 @@ function processarFila(){
 function enfileirar(parada,status,obs,fs){
  if(rota&&!rota.inicio&&!rota.fim&&status!=='foto')iniciarRoteiro(true);
  var quando=new Date().toISOString();
- if(status==='entregue'||status==='fracassada'){var e=estado[parada]=estado[parada]||{};e.pendente=true;e.status=status;e.quando=quando;e.obs=obs;aberto=null}
+ if(status==='entregue'||status==='fracassada'){var e=estado[parada]=estado[parada]||{};e.pendente=true;e.status=status;e.quando=quando;e.obs=obs;aberto=null;rascDel(parada)}
+ if(status==='chegada'){var ec=estado[parada]=estado[parada]||{};if(!ec.chegada)ec.chegada=quando}
  render();
  (status==='foto'?Promise.resolve(null):gps()).then(function(pos){
   var it={k:uid(),token:TOKEN,parada:parada,status:status,obs:obs,fotos:fs,pos:pos,quando:quando};
@@ -241,15 +277,21 @@ function enfileirar(parada,status,obs,fs){
  });
 }
 document.addEventListener('click',function(ev){
- var t=ev.target.closest('[data-ini],[data-encerrar],[data-tg],[data-chg],[data-ok],[data-fx],[data-fail],[data-refazer],[data-todas],[data-envfoto]');if(!t)return;var D=t.dataset;
+ var t=ev.target.closest('[data-ini],[data-encerrar],[data-tg],[data-chg],[data-ok],[data-fx],[data-fail],[data-refazer],[data-todas],[data-envfoto],[data-cam],[data-camtirar],[data-camcanc],[data-camnativa]');if(!t)return;var D=t.dataset;
+ if(D.cam){var pc=D.cam.split('|');abrirCam(pc[0],pc[1]);return}
+ if(D.camtirar){tirarFoto();return}
+ if(D.camcanc){fecharCam();return}
+ if(D.camnativa){ev.preventDefault();var pid0=CAM.pid,tp0=CAM.tipo;fecharCam();var inp=document.querySelector('input[data-nativa][data-foto="'+pid0+'|'+tp0+'"]');evento(pid0,'camera_nativa',tp0);if(inp)inp.click();else toast('Abra a entrega e toque em 🖼️ Galeria',true);return}
  if(D.ini){iniciarRoteiro();return}
  if(D.encerrar!=null){encerrarRoteiro(D.encerrar);return}
  if(D.todas){verTodas=true;render();window.scrollTo(0,0);return}
  if(D.tg){aberto=aberto===D.tg?null:D.tg;render();var c=document.getElementById('c_'+D.tg);if(c&&aberto)c.scrollIntoView({block:'start',behavior:'smooth'});return}
- if(D.chg){enfileirar(D.chg,'chegada',null,[]);return}
+ if(D.chg){if(estado[D.chg]&&estado[D.chg].chegada)return;enfileirar(D.chg,'chegada',null,[]);return}
  if(D.fx){var f=fotos[D.fx]=fotos[D.fx]||{};f.fx=!f.fx;render();return}
  if(D.refazer){var e=estado[D.refazer];if(e){delete e.status;delete e.quando}aberto=D.refazer;render();return}
  if(D.ok){var f2=fotos[D.ok]||{};var fs2=[];['caixas','os'].forEach(function(k){if(f2[k])fs2.push({tipo:k,blob:f2[k].blob,path:f2[k].path})});
+  var faltam=['caixas','os'].filter(function(k){return !f2[k]&&!(((estado[D.ok]||{}).fotosOk||{})[k])});
+  if(faltam.length){if(!confirm('Faltam as fotos: '+faltam.map(nomeFoto).join(' e ')+'.\n\nToque em CANCELAR para tirar agora,\nou em OK para enviar a baixa sem foto (você manda depois).'))return;evento(D.ok,'baixa_sem_foto',faltam.join(','))}
   enfileirar(D.ok,'entregue',f2.obs||'',fs2);return}
  if(D.envfoto){var f4=fotos[D.envfoto]||{};var fs4=[];['caixas','os'].forEach(function(k){if(f4[k]){fs4.push({tipo:k,blob:f4[k].blob,path:f4[k].path});delete f4[k]}});if(!fs4.length){toast('Escolha a foto primeiro',true);return}enfileirar(D.envfoto,'foto',null,fs4);toast('Enviando foto…');return}
  if(D.fail){var f3=fotos[D.fail]||{};if(!f3.motivo){toast('Selecione o motivo',true);return}
@@ -258,15 +300,13 @@ document.addEventListener('click',function(ev){
   var fs=[];['caixas','os'].forEach(function(k){if(f3[k])fs.push({tipo:'outra',blob:f3[k].blob,path:f3[k].path})});
   enfileirar(D.fail,'fracassada',ob,fs);return}
 });
+document.addEventListener('click',function(ev){var t=ev.target;if(t&&t.matches&&t.matches('input[data-foto]')){var pr=t.dataset.foto.split('|');marcarCamera(pr[0],pr[1])}},true);
 document.addEventListener('touchstart',function(){if(rota&&rota.inicio&&!rota.fim&&gpsW===null&&!gpsErro){ligarGps();render()}},{passive:true});
 document.addEventListener('input',function(ev){var t=ev.target;if(t.dataset.obs){var f=fotos[t.dataset.obs]=fotos[t.dataset.obs]||{};f.obs=t.value}});
 document.addEventListener('change',function(ev){var t=ev.target;
  if(t.dataset.motivo){var f=fotos[t.dataset.motivo]=fotos[t.dataset.motivo]||{};f.motivo=t.value;return}
  if(t.dataset.foto&&t.files&&t.files[0]){var pr=t.dataset.foto.split('|'),pid=pr[0],tipo=pr[1],arq=t.files[0];toast('Preparando foto…');
-  reduzir(arq).then(function(b){try{t.value=''}catch(x){}var f=fotos[pid]=fotos[pid]||{};var ty=b.type||'image/jpeg';var ext=/png/.test(ty)?'png':/webp/.test(ty)?'webp':/hei[cf]/.test(ty)?'heic':'jpg';
-   var it={blob:b,url:URL.createObjectURL(b),path:TOKEN+'/'+pid+'/'+tipo+'_'+uid()+'.'+ext};var e=estado[pid]||{};
-   if(e.status){enfileirar(pid,'foto',null,[{tipo:tipo,blob:it.blob,path:it.path}]);toast('Foto salva ✓ — enviando…')}  // baixa já feita: envia na hora, sem botão extra
-   else{f[tipo]=it;render();toast('Foto pronta ✓')}}).catch(function(e){try{t.value=''}catch(x){}toast(e.message,true)})}
+  limparCamera();reduzir(arq).then(function(b){try{t.value=''}catch(x){}fotoPronta(pid,tipo,b,t.dataset.nativa?'camera-celular':'galeria')}).catch(function(e){try{t.value=''}catch(x){}evento(pid,'foto_erro_preparar',tipo+' '+(arq.type||'?')+' '+Math.round((arq.size||0)/1024)+'KB: '+e.message);toast(e.message,true)})}
 });
 window.addEventListener('beforeunload',function(e){if(fila.length&&!IDB){e.preventDefault();e.returnValue='Ainda há baixa sendo enviada.'}});
 carregar();
