@@ -535,13 +535,14 @@ let sessao=null,perfil=null,podeEditar=!NET,carregandoServidor=NET,travaDia=null
 const ultimoPush={},planoMeta={};
 function lerSessao(){try{return JSON.parse(localStorage.getItem('berlaroute_sessao'))}catch(e){return null}}
 function gravarSessao(s){sessao=s;try{s?localStorage.setItem('berlaroute_sessao',JSON.stringify(s)):localStorage.removeItem('berlaroute_sessao')}catch(e){}}
-async function authReq(path,body){const r=await fetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));
+async function authReq(path,body){const r=await fetchT(SB_URL+'/auth/v1/'+path,15000,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));
  if(!r.ok){const m=j.error_description||j.msg||j.message||('erro '+r.status);throw new Error(/invalid login/i.test(m)?'E-mail ou senha incorretos':m)}return j}
 function guardarToken(j){gravarSessao({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Date.now()+(j.expires_in||3600)*1000,user:j.user})}
 async function entrar(email,senha){guardarToken(await authReq('token?grant_type=password',{email:email.trim(),password:senha}))}
-async function tokenValido(){if(!sessao)throw new Error('faça login');if(Date.now()>sessao.expires_at-60000)guardarToken(await authReq('token?grant_type=refresh_token',{refresh_token:sessao.refresh_token}));return sessao.access_token}
+let refreshP=null;
+async function tokenValido(){if(!sessao)throw new Error('faça login');if(Date.now()>sessao.expires_at-60000){if(!refreshP)refreshP=authReq('token?grant_type=refresh_token',{refresh_token:sessao.refresh_token}).then(guardarToken).finally(()=>{refreshP=null});await refreshP}return sessao.access_token}
 async function sb(path,o={}){const tk=await tokenValido();const h={apikey:SB_KEY,Authorization:'Bearer '+tk,'Content-Type':'application/json'};if(o.prefer)h.Prefer=o.prefer;
- const r=await fetch(SB_URL+path,{method:o.method||'GET',headers:h,body:o.body!=null?JSON.stringify(o.body):undefined});const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+ const r=await fetchT(SB_URL+path,o.ms||25000,{method:o.method||'GET',headers:h,body:o.body!=null?JSON.stringify(o.body):undefined});const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
  if(!r.ok)throw new Error((j&&(j.message||j.hint))||('erro '+r.status));return j}
 const sbRpc=(fn,b)=>sb('/rest/v1/rpc/'+fn,{method:'POST',body:b||{}});
 const quemSou=()=>perfil?(perfil.nome||perfil.email):'';
@@ -581,7 +582,7 @@ async function carregarDoServidor(){
  aplicarModo();const d=document.body.classList.contains('modoCel')?todayISO():((state.plan&&state.plan.data)||isoDias(0));state.plan={data:'0000-00-00',stops:[],routes:{}};
  carregandoServidor=false;podeEditar=false;
  document.body.classList.toggle('naoAdmin',perfil.papel!=='admin');
- $('#netInfo').innerHTML=`<span title="${esc(perfil.email||'')}">👤 ${esc(quemSou())} · ${esc(perfil.papelReal||perfil.papel)}</span> <span id="netSync" class="small"></span> <button class="sm" id="netSair">Sair</button>`;
+ $('#netInfo').innerHTML=`<span title="${esc(perfil.email||'')}">👤 ${esc(quemSou())} · ${esc(perfil.papelReal||perfil.papel)}</span> <span id="netSync" class="small"></span> <span id="bxSt" class="small" style="cursor:pointer" title="Clique para buscar as baixas agora"></span> <button class="sm" id="netSair">Sair</button>`;
  await switchDate(d,true);
  if(servidorVazio)notify(perfil.papel==='admin'?'O servidor ainda está vazio. Abra o roteirizador do seu computador e use Configuração › Enviar meus dados para o servidor.':'O servidor ainda está vazio. Aguarde o administrador enviar os dados.','bad');
 }
@@ -891,7 +892,12 @@ async function recalc(){
  cleanRoutes();aplicarCacheGeo();
  await ensureMatrix();
  const S=stopsById();sims={};
- for(const v of state.vehicles){const ids=(plan().routes[v.id]||[]).filter(x=>matIdx[x]!=null);if(ids.length)sims[v.id]=simulate(v,ids,M,matIdx,S,cfg())}
+ const idsDe=v=>(plan().routes[v.id]||[]).filter(x=>matIdx[x]!=null);
+ for(const v of state.vehicles.filter(v=>!v.parentId)){const ids=idsDe(v);if(ids.length)sims[v.id]=simulate(v,ids,M,matIdx,S,cfg())}
+ for(const c of state.vehicles.filter(v=>v.parentId).sort((a,b)=>(a.roteiroN||0)-(b.roteiroN||0))){const ids=idsDe(c);
+  const ant=state.vehicles.filter(v=>v.parentId===c.parentId&&(v.roteiroN||0)<(c.roteiroN||0)&&sims[v.id]).sort((a,b)=>b.roteiroN-a.roteiroN)[0]||state.vehicles.find(v=>v.id===c.parentId);
+  const sa=ant&&sims[ant.id];if(sa&&!c.iniManual){const need=Math.ceil((sa.voltaSede+(cfg().tempoCarga??30))/5)*5;if(c.ini!==need)c.ini=need}
+  if(ids.length)sims[c.id]=simulate(c,ids,M,matIdx,S,cfg())}
  try{atualizarResumo()}catch(e){}
  save();renderAll();agendarAnalise();autoLocalizar();agendarRepublicar();
 }
@@ -964,7 +970,7 @@ function renderVehicles(){
    <label>Motorista</label><input type="text" data-vf="motorista" data-v="${v.id}" value="${esc(v.motorista)}" placeholder="${v.externo?'Nome do motorista externo do dia':'Nome'}">
    <label>Nome completo</label><input type="text" data-vf="nomeCompleto" data-v="${v.id}" value="${esc(v.nomeCompleto||'')}" placeholder="como sai na planilha PE / Controle das Entregas">
    <label>Final da placa</label><span><input type="text" inputmode="numeric" maxlength="1" data-vf="placaFinal" data-v="${v.id}" value="${esc(v.placaFinal??'')}" placeholder="0–9" style="width:50px;text-align:center"> <span class="small muted">${rodizioTxtVeiculo(v)}</span></span>
-   <label>Disponível</label><span><input type="time" data-vf="ini" data-v="${v.id}" value="${fmtHM(v.ini)}"> até <input type="time" data-vf="fim" data-v="${v.id}" value="${fmtHM(v.fim)}"></span>
+   <label>Disponível</label><span><input type="time" data-vf="ini" data-v="${v.id}" value="${fmtHM(v.ini)}"> até <input type="time" data-vf="fim" data-v="${v.id}" value="${fmtHM(v.fim)}">${v.parentId?`<br><span class="small muted">${v.iniManual?'saída manual — apague o 1º horário para voltar ao automático':'automático: volta do roteiro anterior + carga; sai da base a tempo da 1ª janela'}</span>`:''}</span>
    <label>Clientes fixos</label><span><input type="text" data-vf="clientes" data-v="${v.id}" value="${esc((v.clientes||[]).join(', '))}" placeholder="ex.: Cliente" style="width:100%"><br><label class="small"><input type="checkbox" data-vf="exclusivo" data-v="${v.id}" ${v.exclusivo?'checked':''}> Faz <b>somente</b> esses clientes</label></span>
    <label>Regiões (só faz essas)</label><span class="small">${ZONAS.map(z=>`<label style="margin-right:8px"><input type="checkbox" data-vz="${v.id}|${z}" ${(v.zonas||[]).includes(z)?'checked':''}> ${z}</label>`).join('')}</span>
    <label>Entregas que sobrarem</label><label class="small"><input type="checkbox" data-vf="sobra" data-v="${v.id}" ${v.sobra?'checked':''}> Fica com o que sobrar depois dos outros</label>
@@ -1792,13 +1798,13 @@ function extractForm(name,wb){
  const[ji,jf]=parseWindow(g('janela'));
  return{file:name,os,cliente:g('cliente'),endereco:end,jIni:ji,jFim:jf,data:cellDate(g('data')),obs:[g('complemento')&&('Compl.: '+g('complemento')),g('obs')].filter(Boolean).join(' · ')};
 }
-function looksLikeList(wb){
+ function looksLikeList(wb){
  const a=sheetAoa(wb,wb.SheetNames[0]).filter(r=>r.some(c=>String(c).trim()));
  for(let i=0;i<Math.min(a.length,15);i++){const ci=a[i].findIndex(h=>/endere|logradouro/i.test(String(h))&&String(h).length<40);if(ci>=0){const n=a.slice(i+1).filter(r=>String(r[ci]??'').trim()).length;if(n>=2)return true}}
  return false;
 }
 async function handleFiles(files){
-  files=[...files];if(!files.length)return;
+ files=[...files];if(!files.length)return;
  if(!window.XLSX){notify('A biblioteca do Excel não carregou. Verifique a internet e recarregue (F5).','bad');return}
  const parsed=[];
  for(const f of files){try{parsed.push({name:f.name,wb:XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true})})}catch(e){notify('Não consegui ler '+f.name,'bad')}}
@@ -1892,23 +1898,30 @@ function adotarToken(b){const d=b.data;if(!d||!b.parada_id)return null;const P=d
  const vid=Object.keys(P.routes||{}).find(k=>(P.routes[k]||[]).includes(b.parada_id));
  if(vid){P.rotaTokens=P.rotaTokens||{};if(!P.rotaTokens[vid]){P.rotaTokens[vid]=b.rota_id;P.celPub=P.celPub||{};if(!P.celPub[vid])P.celPub[vid]=b.criado_em}}
  const ix={data:d,vid:vid||null};state.rotaIdx=state.rotaIdx||{};state.rotaIdx[b.rota_id]=ix;return ix}
+let celBusyDesde=0,bxErroDesde=0;
+function bxStatus(t,bad){const e=document.getElementById('bxSt');if(e){e.textContent=t;e.style.color=bad?'#fecaca':'#d1fae5';e.style.fontWeight=bad?'700':''}}
 async function buscarBaixas(manual){
- if(!celOk()||celBusy)return;celBusy=true;const inicial=!state.celDesde;
+ if(!celOk())return;if(celBusy){if(Date.now()-celBusyDesde<60000)return;celBusy=false}celBusy=true;celBusyDesde=Date.now();const inicial=!state.celDesde;let pend=null;
  try{const rows=await celRpc('listar_baixas',{p_secret:(cfg().celSecret||'').trim(),p_desde:state.celDesde||desdeBaixas()});let n=0;
-  for(const b of rows||[]){if(!state.celDesde||b.criado_em>state.celDesde)state.celDesde=b.criado_em;let ix=(state.rotaIdx||{})[b.rota_id];if(!ix)ix=adotarToken(b);if(!ix)continue;
-   const P=ix.data===plan().data?plan():state.plans[ix.data];if(!P||!(P.stops||[]).some(s=>s.id===b.parada_id))continue;
+  const cur0=state.celDesde;for(const b of rows||[]){if(!state.celDesde||b.criado_em>state.celDesde)state.celDesde=b.criado_em;let ix=(state.rotaIdx||{})[b.rota_id];if(!ix)ix=adotarToken(b);
+   const P=ix?(ix.data===plan().data?plan():state.plans[ix.data]):null;if(!P||!(P.stops||[]).some(s=>s.id===b.parada_id)){if(b.data===plan().data&&(!pend||b.criado_em<pend))pend=b.criado_em;continue}
    P.baixa=P.baixa||{};const x=P.baixa[b.parada_id]=P.baixa[b.parada_id]||{co:'',ci:'',est:'pending',com:''};const hh=hmLocal(b.quando||b.criado_em);
    const esc_=b.origem==='escritorio';
    if(b.status==='chegada'){x.ci=hh;if(!esc_&&x.cel==null)x.cel=true}
    else if(b.status==='desfeita'){x.est='pending';x.co='';x.ci='';x.com='';delete x.pos;x.cel=false;x.por=b.autor||'escritório'}
    else if(b.status==='foto'){x.fotos=x.fotos||[];for(const f of (b.fotos||[])){const u=fotoUrl(f.path);if(!x.fotos.some(y=>y.url===u))x.fotos.push({tipo:f.tipo,url:u})}if(!esc_&&x.cel==null)x.cel=true}
    else{x.co=hh;x.est=b.status==='entregue'?'completed':'failed';x.com=b.obs||(esc_?'':x.com||'');x.fotos=(x.fotos||[]).filter(y=>!(b.fotos||[]).some(f=>fotoUrl(f.path)===y.url)).concat((b.fotos||[]).map(f=>({tipo:f.tipo,url:fotoUrl(f.path)})));if(b.lat!=null)x.pos=[b.lat,b.lng];x.cel=!esc_;x.por=esc_?(b.autor||'escritório'):''}
-   n++}
+   if(!cur0||b.criado_em>cur0)n++}
+  if(pend){const x=new Date(new Date(pend).getTime()-1000).toISOString();state.celDesde=cur0&&cur0>x?cur0:x}
+  bxErroDesde=0;bxStatus('📲 baixas '+hmLocal(new Date().toISOString())+(pend?' · ⚠ baixa de rota desconhecida':''),!!pend);
   save();try{buscarDiagCel()}catch(e){}if(n){renderRoutes();if($('#mPE').classList.contains('on'))renderPE();if(!document.body.classList.contains('modoCel')&&!inicial)notify(`📲 ${n} baixa(s) recebida(s) do celular dos motoristas`)}else if(manual)notify('Nenhuma baixa nova no momento');
- }catch(e){if(manual)notify('Não consegui buscar as baixas: '+(e.message||e),'bad')}
+ }catch(e){const m=e&&e.name==='AbortError'?'servidor não respondeu':(e.message||String(e));if(!bxErroDesde)bxErroDesde=Date.now();bxStatus('⚠ baixas sem atualizar desde '+hmLocal(new Date(bxErroDesde).toISOString())+' — '+m+' (clique p/ tentar)',true);if(manual||/login|JWT|refresh|token/i.test(m))notify('Não consegui buscar as baixas: '+m+(/login|JWT|refresh|token/i.test(m)?' — clique em Sair e entre de novo':''),'bad')}
  finally{celBusy=false}
 }
 setInterval(()=>{if(celOk()&&(Object.keys(plan().rotaTokens||{}).length||Object.keys(plan().routes||{}).length))buscarBaixas(false)},45000);
+let bxFocoT=0;function bxAoVoltar(){if(document.visibilityState!=='visible'||Date.now()-bxFocoT<10000)return;bxFocoT=Date.now();try{if(celOk())buscarBaixas(false)}catch(e){}}
+document.addEventListener('visibilitychange',bxAoVoltar);window.addEventListener('online',bxAoVoltar);window.addEventListener('focus',bxAoVoltar);
+document.addEventListener('click',e=>{if(e.target&&e.target.id==='bxSt'){celBusy=false;buscarBaixas(true)}});
 function podeBaixar(){return !NET||!!(perfil&&['admin','operador'].includes(perfil.papel))}
 let DIAGCEL={},diagOff=false,diagT=0;
 async function buscarDiagCel(){if(!NET||diagOff||!(typeof sessao!=='undefined'&&sessao)||Date.now()-diagT<30000)return;diagT=Date.now();
@@ -2236,7 +2249,7 @@ document.addEventListener('change',async e=>{
  if(D.appr){const v=vById(D.appr);v.ativo=el.checked;save();if(el.checked&&v.externo&&(!v.motorista||v.cotacao==null)){renderRoutes();renderVehicles();document.querySelector('.tabs button[data-t=pVeh]').click();notify('Motorista externo aprovado — preencha o nome e o valor da cotação na aba Veículos','bad');return}renderRoutes();renderVehicles();notify(el.checked?`${v.motorista||v.nome} aprovado — clique em ③ Otimizar rotas para redistribuir`:`${v.motorista||v.nome} fora — clique em ③ Otimizar rotas para redistribuir`);return}
  if(D.vf){const v=vById(D.v);const f=D.vf;
   if(f==='ativo')v.ativo=el.checked;
-  else if(f==='ini'||f==='fim')v[f]=parseHM(el.value)??v[f];
+  else if(f==='ini'||f==='fim'){if(f==='ini'&&v.parentId){if(el.value==='')delete v.iniManual;else v.iniManual=true}v[f]=parseHM(el.value)??v[f]}
   else if(f==='cap')v.cap=el.value===''?null:+el.value;
   else if(f==='nome'||f==='motorista'||f==='nomeCompleto')v[f]=el.value;
   else if(f==='placaFinal'){const d=String(el.value).replace(/\D/g,'').slice(-1);v.placaFinal=d===''?null:+d;state.vehicles.filter(x=>x.parentId===v.id).forEach(x=>x.placaFinal=v.placaFinal);el.value=d}
