@@ -87,7 +87,7 @@ var CFG={url:'https://nuicnpxpuhlbmfrmdirf.supabase.co',key:'eyJhbGciOiJIUzI1NiI
 var QS=new URLSearchParams(location.search);var TOKEN=QS.get('r')||'';var SOLO=QS.get('p')||'';var verTodas=!SOLO;var ACAO=QS.get('a')||'';
 var gpsW=null,gpsUlt=0,gpsPos=null,gpsErro='',wake=null,gpsOcup=false;
 var rota=null,estado={},fotos={},fila=[],enviando=false,aberto=null;
-var MOTIVOS=['Cliente ausente / local fechado','Endereço não encontrado','Recusado pelo cliente','Sem acesso / portaria não liberou','Atraso – cliente não aceitou','Outro (descreva)'];
+var MOTIVOS=['FCA – Cliente ausente / local fechado','FEN – Endereço não encontrado','CDR – Sem acesso / portaria não liberou','FRE – Recusado: pedido errado ou incompleto','FRQ – Recusado: qualidade do produto','FAV – Recusado: avaria no transporte','FCC – Cliente cancelou na hora','FFH – Chegou fora do horário e não aceitaram','FVM – Veículo quebrou','FFM – Força maior (enchente, via bloqueada)','Outro (descreva)'];
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function toast(t,bad){var e=$('#toast');e.textContent=t;e.className=bad?'bad':'';e.style.display='block';clearTimeout(toast.k);toast.k=setTimeout(function(){e.style.display='none'},4500)}
