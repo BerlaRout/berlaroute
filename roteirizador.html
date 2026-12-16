@@ -173,7 +173,7 @@ body.modoCel header{gap:6px;padding:8px 10px}body.modoCel header .brand{font-siz
  <button id="bModo" class="sm" style="display:none" title="Alternar entre a versão completa e o modo acompanhamento (celular)">📱 Acompanhar</button>
 </header>
 <div id="alertaPrev" style="display:none"></div>
-<div id="dash"><div class="dhead"><b>📊 Dashboard BerlaRoute</b><div class="dtabs"><button data-daba="hoje">Hoje ao vivo</button><button data-daba="hist">Histórico</button><button data-daba="rank">Ranking de motoristas</button><button data-daba="recibo">📄 Recibos</button><button data-daba="cot">💲 Cotações</button></div><span class="spacer"></span><button class="sm" data-drel="1" title="Recarregar dados">↻</button><button class="sm" data-dfechar="1">✕ Fechar</button></div><div id="dashFiltro" class="dfiltro"></div><div id="dashBody"></div></div>
+<div id="dash"><div class="dhead"><b>📊 Dashboard BerlaRoute</b><div class="dtabs"><button data-daba="hoje">Hoje ao vivo</button><button data-daba="hist">Histórico</button><button data-daba="rank">Ranking de motoristas</button><button data-daba="recibo">📄 Recibos</button><button data-daba="fin">💰 Financeiro</button><button data-daba="cot">💲 Cotações</button></div><span class="spacer"></span><button class="sm" data-drel="1" title="Recarregar dados">↻</button><button class="sm" data-dfechar="1">✕ Fechar</button></div><div id="dashFiltro" class="dfiltro"></div><div id="dashBody"></div></div>
 <div id="celBar"><b class="small">📱 Acompanhamento</b><span id="celResumo" class="small muted"></span><span class="spacer"></span><button class="sm" id="bCelAtualizar">↻ Atualizar</button></div>
 <main>
  <div id="left">
@@ -1268,9 +1268,10 @@ const grupoCliente=c=>String(c||'—').split(/\s+[-–]\s+/)[0].trim()||'—';
 /* resumo do roteiro (previsto) salvo junto com o plano do dia — base do histórico */
 function atualizarResumo(){const P=plan();const r={};
  for(const v of state.vehicles){const sim=sims[v.id];if(!sim)continue;
-  r[v.id]={mot:v.motorista||v.nome||'',rot:rotLabel(v),nivel:v.nivel||'',km:+((kmNormal(v)??sim.kmPago)||0).toFixed(2),kmRota:+(sim.kmPago||0).toFixed(2),custoDed:+dedValor(v).toFixed(2),nDed:dedIds(v).length,kmTot:+(sim.kmTotal||0).toFixed(2),custo:+((custoRot(v)||0).toFixed(2)),ped:+pedRot(v).toFixed(2),acordado:temAcordo(v),n:sim.ids.length,vol:sim.vol,saida:Math.round(sim.saida),ultima:Math.round(sim.ultima),fimPrev:Math.round(sim.fim),prev:Object.fromEntries(sim.stops.map(st=>[st.id,Math.round(st.inicio)]))}}
+  r[v.id]={mot:v.motorista||v.nome||'',rot:rotLabel(v),nivel:v.nivel||'',km:+((kmNormal(v)??sim.kmPago)||0).toFixed(2),kmRota:+(sim.kmPago||0).toFixed(2),custoDed:+dedValor(v).toFixed(2),nDed:dedIds(v).length,extra:+extraRot(v).toFixed(2),kmTot:+(sim.kmTotal||0).toFixed(2),custo:+((custoRot(v)||0).toFixed(2)),ped:+pedRot(v).toFixed(2),acordado:temAcordo(v),n:sim.ids.length,vol:sim.vol,saida:Math.round(sim.saida),ultima:Math.round(sim.ultima),fimPrev:Math.round(sim.fim),prev:Object.fromEntries(sim.stops.map(st=>[st.id,Math.round(st.inicio)]))}}
  if(JSON.stringify(P.resumo||{})!==JSON.stringify(r))P.resumo=r}
 async function dashColetar(ini,fim){
+ try{await carregarRCORRSrv()}catch(e){}
  const dias=[];for(let d=ini;d<=fim&&dias.length<120;d=addDias(d,1))dias.push(d);
  const planos={};
  if(NET&&typeof sessao!=='undefined'&&sessao){try{for(const r of (await sb('/rest/v1/planos?select=data,plano&data=gte.'+ini+'&data=lte.'+fim)||[]))planos[r.data]=r.plano}catch(e){}}
@@ -1293,7 +1294,7 @@ async function dashColetar(ini,fim){
   const S={};for(const s of P.stops)S[s.id]=s;const res=P.resumo||{};
   for(const[vid,ids]of Object.entries(P.routes||{})){if(!ids||!ids.length)continue;
    const R=res[vid]||{};const veh=vById(vid)||(P.extras||[]).find(x=>x.id===vid)||{};const mot=R.mot||veh.motorista||veh.nome||'—';const ra=RA[vid]||{};
-   {const _rr={data:d,vid,ded:!!(P.dedicadas||{})[vid],mot,veh,coords:ids.map(id=>S[id]).filter(x=>x&&x.lat!=null).map(x=>[x.lat,x.lng]),gid:veh.parentId||vid,n:ids.length,km:R.km,custo:R.custo,ped:+R.ped||0,rot:R.rot||mot,saidaPrev:R.saida,fimPrev:R.fimPrev,ultimaPrev:R.ultima,inicio:ra.inicio||null,fim:ra.fim||null,lat:ra.lat,lng:ra.lng,pos_em:ra.pos_em||null,enviado:!!(P.celPub||{})[vid],ids:ids.slice()};const _dd=+R.custoDed||0,_nd=+R.nDed||0;if(_nd&&!_rr.ded){const _DS=P.dedStop||{};rotas.push({..._rr,custo:(+_rr.custo||0)-_dd,n:_rr.n-_nd,ids:ids.filter(x=>!_DS[x])});rotas.push({..._rr,ded:true,custo:_dd,custoDed:_dd,ped:0,km:0,n:_nd,rot:_rr.rot+' – dedicadas',ids:ids.filter(x=>_DS[x])})}else rotas.push(_rr)}
+   {const _rr={data:d,vid,ded:!!(P.dedicadas||{})[vid],mot,veh,coords:ids.map(id=>S[id]).filter(x=>x&&x.lat!=null).map(x=>[x.lat,x.lng]),gid:veh.parentId||vid,n:ids.length,km:R.km,custo:R.custo,ped:+R.ped||0,extra:+R.extra||0,rot:R.rot||mot,saidaPrev:R.saida,fimPrev:R.fimPrev,ultimaPrev:R.ultima,inicio:ra.inicio||null,fim:ra.fim||null,lat:ra.lat,lng:ra.lng,pos_em:ra.pos_em||null,enviado:!!(P.celPub||{})[vid],ids:ids.slice()};const _dd=+R.custoDed||0,_nd=+R.nDed||0;if(_nd&&!_rr.ded){const _DS=P.dedStop||{};rotas.push({..._rr,custo:(+_rr.custo||0)-_dd,n:_rr.n-_nd,ids:ids.filter(x=>!_DS[x])});rotas.push({..._rr,ded:true,custo:_dd,custoDed:_dd,ped:0,extra:0,km:0,n:_nd,rot:_rr.rot+' – dedicadas',ids:ids.filter(x=>_DS[x])})}else rotas.push(_rr)}
    for(const sid of ids){const s=S[sid];if(!s)continue;const b=B[sid]||{};const jf=jEnd(s,cfg());
     const st=b.est==='completed'?'entregue':b.est==='failed'?'fracassada':'pendente';
     const prev=R.prev?R.prev[sid]:null;
@@ -1329,12 +1330,12 @@ const tile=(rot,val,sub,cls)=>`<div class="dtile${cls?' '+cls:''}"><div class="d
 const corPct=(x,bom,ruim,inv)=>x==null?'':(inv?(x<=bom?'bom':x>=ruim?'ruim':'med'):(x>=bom?'bom':x<=ruim?'ruim':'med'));
 function abrirDash(){$('#dash').classList.add('on');document.body.style.overflow='hidden';if(!DASH.dia)DASH.dia=isoHoje();renderDash(true)}
 function fecharDash(){$('#dash').classList.remove('on');document.body.style.overflow='';clearInterval(DASH.timer);DASH.timer=null}
-function periodoDash(){const h=isoHoje();if(DASH.per==='7')return[addDias(h,-6),h];if(DASH.per==='30')return[addDias(h,-29),h];if(DASH.per==='mes')return[h.slice(0,8)+'01',h];if(DASH.per==='semana'){const dw=diaSemana(h),dsab=(dw+1)%7,fimS=addDias(h,-dsab);return[addDias(fimS,-6),fimS]}return[DASH.ini||addDias(h,-6),DASH.fim||h]}
+function periodoDash(){const h=isoHoje();if(DASH.per==='7')return[addDias(h,-6),h];if(DASH.per==='30')return[addDias(h,-29),h];if(DASH.per==='mes')return[h.slice(0,8)+'01',h];if(DASH.per==='semana'){const dw=diaSemana(h),dsab=(dw+1)%7,fimS=addDias(h,-dsab);return[addDias(fimS,-6),fimS]}if(DASH.per==='semAtual'){const dw=diaSemana(h),ini=addDias(h,-dw);return[ini,addDias(ini,6)]}return[DASH.ini||addDias(h,-6),DASH.fim||h]}
 async function renderDash(recarregar){
  const body=$('#dashBody');document.querySelectorAll('#dash [data-daba]').forEach(b=>b.classList.toggle('on',b.dataset.daba===DASH.aba));
  const[ini,fim]=DASH.aba==='hoje'?[DASH.dia,DASH.dia]:periodoDash();
  $('#dashFiltro').innerHTML=DASH.aba==='hoje'?`<label class="small">Dia <input type="date" id="dDia" value="${DASH.dia}"></label><button class="sm" data-dhoje="1">Hoje</button><span class="small muted">atualiza sozinho a cada 1 min</span>`
-  :`${[['7','7 dias'],['30','30 dias'],['mes','Este mês'],['semana','Semana (dom–sáb)'],['cus','Personalizado']].map(([k,t])=>`<button class="sm${DASH.per===k?' on':''}" data-dper="${k}">${t}</button>`).join('')}${DASH.per==='cus'?`<input type="date" id="dIni" value="${ini}"> até <input type="date" id="dFim" value="${fim}">`:''}<span class="small muted">${fmtDate(ini)} a ${fmtDate(fim)}</span>`;
+  :`${[['7','7 dias'],['30','30 dias'],['mes','Este mês'],['semana','Semana fechada (dom–sáb)'],['semAtual','Semana atual (prévia)'],['cus','Personalizado']].map(([k,t])=>`<button class="sm${DASH.per===k?' on':''}" data-dper="${k}">${t}</button>`).join('')}${DASH.per==='cus'?`<input type="date" id="dIni" value="${ini}"> até <input type="date" id="dFim" value="${fim}">`:''}<span class="small muted">${fmtDate(ini)} a ${fmtDate(fim)}</span>`;
  const chave=ini+'|'+fim;
  if(recarregar||!DASH.dados||DASH.dados.chave!==chave){body.innerHTML='<p class="muted" style="padding:20px">Carregando dados…</p>';DASH.carregando=true;
   try{const d=await dashColetar(ini,fim);d.chave=chave;DASH.dados=d}catch(e){body.innerHTML='<p class="bad" style="padding:20px">Não consegui carregar: '+esc(e.message||e)+'</p>';return}finally{DASH.carregando=false}}
@@ -1342,7 +1343,7 @@ async function renderDash(recarregar){
  const D={...D0,linhas:D0.linhas.filter(ft),rotas:D0.rotas.filter(ft)};
  $('#dashFiltro').insertAdjacentHTML('beforeend',`<select id="dTipo" title="Separar rotas normais e dedicadas"><option value="todas" ${DASH.tipo==='todas'?'selected':''}>Todas as rotas</option><option value="normal" ${DASH.tipo==='normal'?'selected':''}>Só rotas normais</option><option value="ded" ${DASH.tipo==='ded'?'selected':''}>Só dedicadas 🧳</option></select>`);
  if(!D.linhas.length){body.innerHTML=`<p class="muted" style="padding:20px">Nenhuma rota montada ${DASH.aba==='hoje'?'em '+fmtDate(ini):'neste período'}.</p>`;return}
- body.innerHTML=DASH.aba==='hoje'?htmlDashHoje(D):DASH.aba==='hist'?htmlDashHist(D):DASH.aba==='rank'?htmlDashRank(D):DASH.aba==='cot'?htmlDashCot(ini,fim):htmlDashRecibo(D);
+ body.innerHTML=DASH.aba==='hoje'?htmlDashHoje(D):DASH.aba==='hist'?htmlDashHist(D):DASH.aba==='rank'?htmlDashRank(D):DASH.aba==='cot'?htmlDashCot(ini,fim):DASH.aba==='fin'?htmlDashFin(D,ini,fim):htmlDashRecibo(D);
  clearInterval(DASH.timer);DASH.timer=null;if(DASH.aba==='hoje'&&DASH.dia===isoHoje())DASH.timer=setInterval(()=>{if($('#dash').classList.contains('on')&&!DASH.carregando)renderDash(true)},60000);
 }
 function htmlDashHoje(D){const L=D.linhas,R=D.rotas,K=dashKpis(L,R);const agora=new Date();const nowMin=agora.getHours()*60+agora.getMinutes();const ehHoje=DASH.dia===isoHoje();
@@ -1442,7 +1443,7 @@ function htmlGanhosMot(D){let gs=[];try{gs=agruparRecibo(D).map(l=>linhaFinalRec
  const ms=Object.keys(M).sort((a,b)=>M[b].t-M[a].t);const totDia=d=>ms.reduce((a,m)=>a+(M[m].d[d]||0),0);const f=v=>v?fmtR(v):'<span class="muted">—</span>';
  return `<div class="dcard" style="margin:12px 0"><h3 class="dh">💰 Ganhos por motorista no período</h3><div class="dtw"><table class="dtab"><thead><tr><th>Motorista</th>${dias.map(d=>`<th>${d.slice(8)}/${d.slice(5,7)}<br><span class="small muted">${(typeof diaSemanaNome==='function'?diaSemanaNome(d):'').slice(0,3)}</span></th>`).join('')}<th>Dias</th><th>Total do período</th></tr></thead><tbody>${ms.map(m=>`<tr><td>${esc(m)}</td>${dias.map(d=>`<td>${f(M[m].d[d])}</td>`).join('')}<td>${Object.keys(M[m].d).length}</td><td><b>${fmtR(M[m].t)}</b></td></tr>`).join('')}<tr style="font-weight:700"><td>Total</td>${dias.map(d=>`<td>${fmtR(totDia(d))}</td>`).join('')}<td></td><td>${fmtR(ms.reduce((a,m)=>a+M[m].t,0))}</td></tr></tbody></table></div><p class="small muted">Inclui Roteiro 2, custo adicional e as correções lançadas na aba Recibos (pedágio, estacionamento, km). Segue o filtro de rotas do topo.</p></div>`}
 function htmlDashHist(D){const L=D.linhas,R=D.rotas,K=dashKpis(L,R);const dias=D.dias.filter(d=>L.some(x=>x.data===d));
- let h=`<div class="dtiles">${tile('Entregas',K.tot,`${dias.length} dia(s) · ${K.caixas} cx`)}${tile('No horário',pct(K.otif),`tolerância ${tolOTIF()} min`,corPct(K.otif,.9,.75))}${tile('⏰ Atraso',pct(K.atrPct),`${K.atr} entrega(s) · das baixas`,corPct(K.atrPct,.05,.12,true))}${tile('❌ Fracasso',pct(K.fxPct),`${K.fx} entrega(s) · das baixas`,corPct(K.fxPct,.03,.08,true))}${tile('Custo previsto',fmtR(K.custo),DASH.tipo==='todas'?'normais + dedicadas':DASH.tipo==='ded'?'só dedicadas':'só rotas normais')}${tile('Custo/entrega',fmtR(K.cpe),'')}${tile('Custo/km',fmtR(K.cpk),fmtKm(K.km)+' pagos')}${tile('Jornada média',K.jor!=null?fmtHM(K.jor):'—','início→fim (GPS ou 1ª/última baixa)')}${tile('Tempo no cliente',K.tCli!=null?Math.round(K.tCli)+' min':'—','chegada → baixa')}</div>`;
+ let h=`<div class="dtiles">${tile('Entregas',K.tot,`${dias.length} dia(s) · ${K.caixas} cx`)}${tile('No horário',pct(K.otif),`tolerância ${tolOTIF()} min`,corPct(K.otif,.9,.75))}${tile('⏰ Atraso',pct(K.atrPct),`${K.atr} entrega(s) · das baixas`,corPct(K.atrPct,.05,.12,true))}${tile('❌ Fracasso',pct(K.fxPct),`${K.fx} entrega(s) · das baixas`,corPct(K.fxPct,.03,.08,true))}${(()=>{let fin=0;try{fin=agruparRecibo(D).map(linhaFinalRecibo).reduce((a,x)=>a+x.total,0)}catch(e){fin=K.custo}return tile('Custo final (recibos)',fmtR(fin),'previsto '+fmtR(K.custo)+(Math.abs(fin-K.custo)>0.009?' · correções '+(fin-K.custo>0?'+':'')+fmtR(fin-K.custo):'')+' · '+(DASH.tipo==='todas'?'normais + dedicadas':DASH.tipo==='ded'?'só dedicadas':'só normais'))})()}${tile('Custo/entrega',fmtR(K.cpe),'')}${tile('Custo/km',fmtR(K.cpk),fmtKm(K.km)+' pagos')}${tile('Jornada média',K.jor!=null?fmtHM(K.jor):'—','início→fim (GPS ou 1ª/última baixa)')}${tile('Tempo no cliente',K.tCli!=null?Math.round(K.tCli)+' min':'—','chegada → baixa')}</div>`;
  {const D0=DASH.dados;const T=[['Rotas normais',D0.linhas.filter(x=>!x.ded),D0.rotas.filter(x=>!x.ded)],['🧳 Dedicadas',D0.linhas.filter(x=>x.ded),D0.rotas.filter(x=>x.ded)],['Total',D0.linhas,D0.rotas]].map(([n,l,r])=>[n,dashKpis(l,r),r.length]);
   h+=`<div class="dcard" style="margin:12px 0"><h3 class="dh">Custos por tipo de rota</h3><div class="dtw"><table class="dtab"><thead><tr><th>Tipo</th><th>Rotas</th><th>Entregas</th><th>Km pago</th><th>Custo previsto</th><th>Custo/km</th><th>Custo/entrega</th><th>No horário</th><th>Atraso</th><th>Fracasso</th></tr></thead><tbody>${T.map(([n,k,nr])=>`<tr${n==='Total'?' style="font-weight:700"':''}><td>${n}</td><td>${nr}</td><td>${k.tot}</td><td>${fmtKm(k.km)}</td><td>${fmtR(k.custo)}</td><td>${fmtR(k.cpk)}</td><td>${fmtR(k.cpe)}</td><td class="${corPct(k.otif,.9,.75)}">${pct(k.otif)}</td><td class="${corPct(k.atrPct,.05,.12,true)}">${pct(k.atrPct)}</td><td class="${corPct(k.fxPct,.03,.08,true)}">${pct(k.fxPct)}</td></tr>`).join('')}</tbody></table></div><p class="small muted">Marque a rota como <b>🧳 Dedicada</b> no cartão dela, no roteirizador (orçadas com terceiros, viagens e afins). O filtro "Todas / Só normais / Só dedicadas" no topo vale para todo o Dashboard.</p></div>`}
  h+=htmlGanhosMot(D);
@@ -1476,6 +1477,15 @@ const RCORR_KEY='kle_recibo_correcoes_v1';
 function carregarRCORR(){try{return JSON.parse(localStorage.getItem(RCORR_KEY))||{}}catch(e){return{}}}
 function salvarRCORR(){try{localStorage.setItem(RCORR_KEY,JSON.stringify(RCORR))}catch(e){}}
 let RCORR=carregarRCORR();
+const RCORR_SRV='recibo_corr';
+async function lerRCORRSrv(){const r=((await sb('/rest/v1/app_dados?select=valor&chave=eq.'+RCORR_SRV))||[])[0];return (r&&r.valor&&typeof r.valor==='object')?r.valor:{}}
+async function carregarRCORRSrv(){if(!NET||typeof sessao==='undefined'||!sessao)return;try{const sv=await lerRCORRSrv();let mig=false;
+ if(!localStorage.getItem('kle_recibo_migrado')&&perfil&&['admin','operador'].includes(perfil.papel)){for(const[k,v]of Object.entries(RCORR||{}))if(!sv[k]){sv[k]={...v,por:v.por||quemSou(),em:v.em||new Date().toISOString()};mig=true}
+  if(mig)await upsert('app_dados',{chave:RCORR_SRV,valor:sv,atualizado_em:new Date().toISOString(),atualizado_por:quemSou()});try{localStorage.setItem('kle_recibo_migrado','1')}catch(e){}}
+ RCORR=sv;salvarRCORR()}catch(e){status('Não consegui ler as correções de recibo do servidor: '+(e.message||e))}}
+async function gravarRCORRSrv(k){if(!NET||typeof sessao==='undefined'||!sessao)return;try{const sv=await lerRCORRSrv();if(RCORR[k])sv[k]={...RCORR[k],por:quemSou(),em:new Date().toISOString()};else delete sv[k];
+ await upsert('app_dados',{chave:RCORR_SRV,valor:sv,atualizado_em:new Date().toISOString(),atualizado_por:quemSou()});RCORR=sv;salvarRCORR();statusRede('✓ recibo salvo no servidor às '+hmLocal(new Date().toISOString()))}
+ catch(e){notify('A correção do recibo NÃO foi salva no servidor ('+(e.message||e)+'). Os outros computadores não vão ver.','bad')}}
 function chaveRCORR(data,mot){return data+'||'+mot}
 function calcCustoBaseRecibo(veh,km){
  try{
@@ -1493,7 +1503,7 @@ function agruparRecibo(D){
   const motNome=(veh.nomeCompleto||'').trim()||r.mot||veh.motorista||veh.nome||'—';
   const key=chaveRCORR(r.data,motNome);
   const g=porChave[key]=porChave[key]||{data:r.data,mot:motNome,veh,km:0,custo:0,ped:0,ded:false,rotas:0,temNome:!!(veh.nomeCompleto&&veh.nomeCompleto.trim())};
-  g.cded=(g.cded||0)+(+r.custoDed||0);g.km+=(+r.km||0);g.ped+=(+r.ped||0);g.custo+=(+r.custo||0)-(+r.ped||0);g.rotas++;if(r.ded)g.ded=true;
+  g.cded=(g.cded||0)+(+r.custoDed||0);g.extra=(g.extra||0)+(+r.extra||0);g.rs=g.rs||[];if(!r.custoDed&&(+r.km||0)>0)g.rs.push({veh:r.veh&&r.veh.id?r.veh:(vById(r.vid)||r.veh||{}),km:+r.km||0});g.km+=(+r.km||0);g.ped+=(+r.ped||0);g.custo+=(+r.custo||0)-(+r.ped||0);g.rotas++;if(r.ded)g.ded=true;
  });
  return Object.values(porChave);
 }
@@ -1501,12 +1511,30 @@ function linhaFinalRecibo(l){
  const k=chaveRCORR(l.data,l.mot);
  const c=RCORR[k]||{};
  const km=c.km!=null?+c.km:l.km;
- const cd=+l.cded||0;const custoBase=c.km!=null?((calcCustoBaseRecibo(l.veh,km)??(l.custo-cd))+cd):l.custo;
+ let custoBase=l.custo;if(c.km!=null&&Math.abs(+c.km-l.km)>0.001){const rs=(l.rs||[]).slice().sort((a,b)=>b.km-a.km);const t=rs[0];if(t){const delta=+c.km-l.km;const a=calcCustoBaseRecibo(t.veh,t.km),b=calcCustoBaseRecibo(t.veh,Math.max(0,t.km+delta));if(a!=null&&b!=null)custoBase=l.custo+(b-a)}}
  const ped=c.ped!=null?+c.ped:(+l.ped||0),est=c.est!=null?+c.est:0,adc=c.adc!=null?+c.adc:0;
  const total=(+custoBase||0)+ped+est+adc;
  const corrigido=c.km!=null||c.ped!=null||c.est!=null||c.adc!=null;
- return{chave:k,data:l.data,mot:l.mot,km,custoBase,ped,est,adc,total,corrigido,obs:c.obs||'',temNome:l.temNome};
+ return{chave:k,data:l.data,mot:l.mot,km,custoBase,ped,est,adc,total,corrigido,obs:c.obs||'',temNome:l.temNome,por:c.por||'',em:c.em||'',prev:(+l.custo||0)+(+l.ped||0),cded:+l.cded||0,extra:+l.extra||0};
 }
+function finDados(D){const gs=agruparRecibo(D).map(g=>({g,f:linhaFinalRecibo(g)}));const M={};
+ for(const{g,f}of gs){const m=M[f.mot]=M[f.mot]||{mot:f.mot,dias:0,km:0,base:0,ded:0,extra:0,adc:0,ped:0,est:0,total:0,prev:0,corr:0,por:new Set(),porDia:{}};
+  const base=(+f.custoBase||0)-f.cded-f.extra;m.dias++;m.km+=+f.km||0;m.base+=base;m.ded+=f.cded;m.extra+=f.extra;m.adc+=f.adc;m.ped+=f.ped;m.est+=f.est;m.total+=f.total;m.prev+=f.prev;if(f.corrigido){m.corr++;if(f.por)m.por.add(String(f.por).split(' ')[0])}
+  const d=m.porDia[f.data]=m.porDia[f.data]||{base:0,ext:0,reemb:0};d.base+=base;d.ext+=f.cded+f.extra+f.adc;d.reemb+=f.ped+f.est}
+ return Object.values(M).sort((a,b)=>b.total-a.total)}
+function htmlDashFin(D,ini,fim){const ms=finDados(D);if(!ms.length)return '<p class="muted" style="padding:16px 4px">Nenhuma rota no período.</p>';
+ const T=ms.reduce((a,m)=>{for(const k of ['dias','km','base','ded','extra','adc','ped','est','total','prev','corr'])a[k]=(a[k]||0)+m[k];return a},{});
+ const hoje=isoHoje(),futuro=fim>hoje;const dias=[];for(let d=ini;d<=fim;d=addDias(d,1))dias.push(d);
+ const pd=d=>ms.reduce((a,m)=>{const x=m.porDia[d]||{};a.base+=x.base||0;a.ext+=x.ext||0;a.reemb+=x.reemb||0;return a},{base:0,ext:0,reemb:0});
+ const P=Object.fromEntries(dias.map(d=>[d,pd(d)]));
+ let h=`<div class="dtiles">${tile('💰 Total a pagar',fmtR(T.total),futuro?'prévia — inclui dias ainda não rodados':'período fechado')}${tile('Base (km / tarifa)',fmtR(T.base),fmtKm(T.km)+' pagos')}${tile('Reembolsos',fmtR(T.ped+T.est),'pedágio '+fmtR(T.ped)+' · estac. '+fmtR(T.est))}${tile('Extras',fmtR(T.ded+T.extra+T.adc),'dedicadas '+fmtR(T.ded)+' · adicional '+fmtR(T.extra)+' · vlr adic. recibo '+fmtR(T.adc))}${tile('Previsto x final',fmtR(T.total-T.prev),'previsto '+fmtR(T.prev),Math.abs(T.total-T.prev)>0.009?'ruim':'bom')}${tile('Recibos corrigidos',`${T.corr}/${T.dias}`,'dias de motorista com correção')}</div>`;
+ h+=`<div class="dcard" style="margin-top:12px"><div class="row" style="margin:0 0 6px"><h3 class="dh" style="margin:0">Por motorista — ${fmtDate(ini)} a ${fmtDate(fim)}</h3><span class="spacer"></span><button class="sm" data-dfxls="1">⬇ Excel para o financeiro</button></div><div class="dtw"><table class="dtab"><thead><tr><th>Motorista</th><th>Dias</th><th>Km</th><th>Base</th><th>🧳 Dedicadas</th><th>➕ Adicional roteiro</th><th>Vlr adic. recibo</th><th>Pedágio</th><th>Estac.</th><th>Total a pagar</th><th>Previsto</th><th>Dif.</th><th>Correções</th></tr></thead><tbody>${ms.map(m=>{const df=m.total-m.prev;return `<tr><td><b>${esc(m.mot)}</b></td><td>${m.dias}</td><td>${fmtKm(m.km)}</td><td>${fmtR(m.base)}</td><td>${m.ded?fmtR(m.ded):'—'}</td><td>${m.extra?fmtR(m.extra):'—'}</td><td>${m.adc?fmtR(m.adc):'—'}</td><td>${m.ped?fmtR(m.ped):'—'}</td><td>${m.est?fmtR(m.est):'—'}</td><td><b>${fmtR(m.total)}</b></td><td class="muted">${fmtR(m.prev)}</td><td class="${Math.abs(df)>0.009?(df>0?'ruim':'bom'):''}">${Math.abs(df)>0.009?(df>0?'+':'')+fmtR(df):'—'}</td><td>${m.corr?m.corr+' dia(s)'+(m.por.size?' · '+esc([...m.por].join(', ')):''):'<span class="muted">nenhuma</span>'}</td></tr>`}).join('')}<tr style="font-weight:700"><td>Total</td><td>${T.dias}</td><td>${fmtKm(T.km)}</td><td>${fmtR(T.base)}</td><td>${fmtR(T.ded)}</td><td>${fmtR(T.extra)}</td><td>${fmtR(T.adc)}</td><td>${fmtR(T.ped)}</td><td>${fmtR(T.est)}</td><td>${fmtR(T.total)}</td><td>${fmtR(T.prev)}</td><td>${(T.total-T.prev>0?'+':'')+fmtR(T.total-T.prev)}</td><td></td></tr></tbody></table></div><p class="small muted">Mesmo valor da aba 📄 Recibos (previsto + correções). As correções ficam no servidor: todo mundo vê o mesmo número. Use "Semana fechada" para o pagamento de quinta e "Semana atual (prévia)" para projetar o próximo ciclo.</p></div>`;
+ h+=`<div class="dcard" style="margin-top:12px"><h3 class="dh">Custo por dia</h3>${svgBarras(dias,[{nome:'Base',cor:'#2563eb',val:d=>P[d].base},{nome:'Extras',cor:'#ea580c',val:d=>P[d].ext},{nome:'Reembolsos',cor:'#16a34a',val:d=>P[d].reemb}],{fmt:v=>'R$ '+Math.round(v),rot:v=>Math.round(v)})}</div>`;
+ return h}
+function exportarFinanceiro(){if(!window.XLSX){notify('A biblioteca do Excel não carregou — recarregue a página','bad');return}const D0=DASH.dados;if(!D0)return;const ft=x=>DASH.tipo==='todas'||(DASH.tipo==='ded'?x.ded:!x.ded);const D={...D0,linhas:D0.linhas.filter(ft),rotas:D0.rotas.filter(ft)};
+ const res=finDados(D).map(m=>({Motorista:m.mot,Dias:m.dias,Km:+m.km.toFixed(1),'Base (km/tarifa)':+m.base.toFixed(2),'Dedicadas':+m.ded.toFixed(2),'Adicional roteiro':+m.extra.toFixed(2),'Vlr adicional recibo':+m.adc.toFixed(2),'Pedágio':+m.ped.toFixed(2),'Estacionamento':+m.est.toFixed(2),'Total a pagar':+m.total.toFixed(2),'Previsto':+m.prev.toFixed(2),'Diferença':+(m.total-m.prev).toFixed(2)}));
+ const det=agruparRecibo(D).map(g=>{const f=linhaFinalRecibo(g);return{Data:fmtDate(f.data),Motorista:f.mot,Km:+(+f.km||0).toFixed(1),'Custo base':+(+f.custoBase||0).toFixed(2),'Pedágio':f.ped,'Estacionamento':f.est,'Vlr adicional':f.adc,Total:+f.total.toFixed(2),Status:f.corrigido?'corrigido'+(f.por?' por '+f.por:''):'previsto',Obs:f.obs}}).sort((a,b)=>a.Motorista.localeCompare(b.Motorista)||a.Data.localeCompare(b.Data));
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(res),'Resumo por motorista');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(det),'Detalhe por dia');XLSX.writeFile(wb,'Financeiro_Motoristas_'+periodoDash().join('_a_')+'.xlsx')}
 function htmlDashRecibo(D){
  const grupos=agruparRecibo(D);
  if(!grupos.length)return '<p class="muted" style="padding:16px 4px">Nenhuma rota no período selecionado para gerar recibo.</p>';
@@ -1538,7 +1566,7 @@ function renderRecGrupo(mot,linhas){
    +'<td><input class="rin" style="width:58px" type="number" step="0.01" inputmode="decimal" data-rf="adc" data-rk="'+esc(f.chave)+'" value="'+(f.adc||0)+'"></td>'
    +'<td><input class="rin rtxt" style="width:110px" type="text" data-rf="obs" data-rk="'+esc(f.chave)+'" value="'+esc(f.obs)+'" placeholder="obs"></td>'
    +'<td><b>'+fmtR(f.total)+'</b></td>'
-   +'<td>'+(f.corrigido?'<span class="small" style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:2px 8px">corrigido</span> <button class="sm ghost" data-rlimpar="'+esc(f.chave)+'" title="Desfazer correção">↺</button>':'<span class="small muted">previsto</span>')+'</td>'
+   +'<td>'+(f.corrigido?'<span class="small" style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:2px 8px" title="'+esc(f.por?('por '+f.por+(f.em?' em '+fmtDate(f.em.slice(0,10))+' '+hmLocal(f.em):'')):'')+'">corrigido'+(f.por?' · '+esc(String(f.por).split(' ')[0]):'')+'</span> <button class="sm ghost" data-rlimpar="'+esc(f.chave)+'" title="Desfazer correção">↺</button>':'<span class="small muted">previsto</span>')+'</td>'
    +'</tr>';
  }).join('');
  return '<div class="dcard" style="margin-bottom:14px">'
@@ -1590,6 +1618,7 @@ document.addEventListener('change',e=>{
  if(!Object.keys(cur).length)delete RCORR[k];
  salvarRCORR();
  renderDash(false);
+ gravarRCORRSrv(k).then(()=>renderDash(false));
 });
 function htmlDashRank(D){const L=D.linhas,R=D.rotas;const M={};
  for(const r of R){const m=M[r.mot]=M[r.mot]||{mot:r.mot,R:[],L:[],dias:new Set()};m.R.push(r);m.dias.add(r.data)}
@@ -1769,7 +1798,7 @@ function rowToStop(r,m){
  const g=f=>m[f]!=null?r[m[f]]:null;const str=v=>(v==null?'':String(v).trim());
  let rua=str(g('rua'));if(str(g('numero'))&&!rua.includes(str(g('numero'))))rua+=', '+str(g('numero'));
  const parts=[rua];if(str(g('bairro')))parts.push(str(g('bairro')));if(str(g('cidade')))parts.push(str(g('cidade')));if(str(g('cep')))parts.push(str(g('cep')));
- let jIni=null,jFim=null;
+  let jIni=null,jFim=null;
  if(m.janela!=null){[jIni,jFim]=parseWindow(g('janela'))}
  if(m.jIni!=null)jIni=parseHM(g('jIni'))??jIni;if(m.jFim!=null)jFim=parseHM(g('jFim'))??jFim;
  const contato=[str(g('contato')),str(g('telefone'))].filter(Boolean).join(' – ');
@@ -1798,7 +1827,7 @@ function extractForm(name,wb){
     let val=ci>0?txt.slice(ci+1).trim():'';
     if(!val){for(let k=c+1;k<Math.min((a[r]||[]).length,c+8);k++){const v=String(a[r][k]??'').trim();if(v){val=v;break}}}
     if(!val&&a[r+1]){const v=String(a[r+1][c]??'').trim();if(v&&!FORM.some(([,re2])=>re2.test(v)))val=v}
-        if(!val&&f==='os'){const mm=txt.match(/(\d{3,})/);if(mm)val=mm[1]}
+    if(!val&&f==='os'){const mm=txt.match(/(\d{3,})/);if(mm)val=mm[1]}
     if(!val||OWN.test(val))continue;
     if(f==='os'&&!/\d/.test(val))continue;
     const score=(/entrega/i.test(label)?2:0)+(ci>0?0:1);
@@ -2192,7 +2221,8 @@ document.addEventListener('click',async e=>{
  if(D.cotcalc){await calcularCot();return}
  if(D.daba){DASH.aba=D.daba;renderDash(false);return}
  if(D.rimprimir){imprimirRecibos();return}
- if(D.rlimpar){delete RCORR[D.rlimpar];salvarRCORR();renderDash(false);return}
+ if(D.rlimpar){const k=D.rlimpar;delete RCORR[k];salvarRCORR();renderDash(false);gravarRCORRSrv(k).then(()=>renderDash(false));return}
+ if(D.dfxls){exportarFinanceiro();return}
  if(D.dper){DASH.per=D.dper;renderDash(false);return}
  if(D.dhoje){DASH.dia=isoHoje();renderDash(true);return}
  if(D.fio){const r=rastreio[D.fio];if(r&&map&&r.lat!=null){map.setView([r.lat,r.lng],Math.max(map.getZoom(),15));frotaLayer&&frotaLayer.eachLayer(m=>{const ll=m.getLatLng();if(Math.abs(ll.lat-r.lat)<1e-9&&Math.abs(ll.lng-r.lng)<1e-9)m.openPopup()});document.getElementById('mapwrap')&&document.getElementById('mapwrap').scrollIntoView({behavior:'smooth',block:'start'})}return}
