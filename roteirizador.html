@@ -734,9 +734,22 @@ function notify(msg,kind){status(msg);const t=$('#toast');t.textContent=msg;t.cl
 function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000)}
 const cfg=()=>state.config;
 const plan=()=>state.plan;
-const extOculto=v=>!!(v&&v.externo&&!v.parentId&&!v.ativo&&!((plan().routes||{})[v.id]||[]).length);
-function extNum(v){return state.vehicles.filter(x=>x.externo&&!x.parentId&&!extOculto(x)).indexOf(v)+1}
-function addExterno(){let v=state.vehicles.find(x=>extOculto(x));if(!v){v=novoExterno();state.vehicles.push(v)}v.ativo=true;v.motorista='';v.nomeCompleto='';v.cotacao=null;save();renderRoutes();renderVehicles();try{document.querySelector('.tabs button[data-t=pVeh]').click()}catch(e){}notify(`Motorista externo ${extNum(v)} criado e aprovado — preencha o nome e o valor da cotação na aba Veículos`)}
+const extPrimeiro=()=>state.vehicles.find(x=>x.externo&&!x.parentId);
+const extOculto=v=>!!(v&&v.externo&&!v.parentId&&v!==extPrimeiro()&&!v.ativo&&!((plan().routes||{})[v.id]||[]).length);
+/* numeração fixa do dia: Motorista externo 1, 2, 3… (não muda quando outro some) */
+function extNum(v){if(!v||!v.externo||v.parentId)return 0;const P=plan();P.extNum=P.extNum||{};
+ for(const id of Object.keys(P.extNum)){const x=vById(id);if(!x||extOculto(x))delete P.extNum[id]}
+ if(extOculto(v))return 0;
+ if(!P.extNum[v.id]){const p=extPrimeiro();if(p&&p!==v&&!P.extNum[p.id]&&!extOculto(p))extNum(p);const usados=new Set(Object.values(P.extNum));let n=1;while(usados.has(n))n++;P.extNum[v.id]=n}
+ return P.extNum[v.id]}
+function addExterno(){const p=extPrimeiro();let v=null;
+ if(p&&!p.ativo&&!((plan().routes||{})[p.id]||[]).length&&!p.motorista)v=p;/* o 1º ainda livre: só aprova */
+ if(!v){v=state.vehicles.find(x=>extOculto(x));if(!v){v=novoExterno();state.vehicles.push(v)}
+  const ix=state.vehicles.indexOf(v);state.vehicles.splice(ix,1);let last=-1;state.vehicles.forEach((x,i)=>{if(x.externo&&!x.parentId&&!extOculto(x))last=i});state.vehicles.splice(last+1,0,v)}
+ v.ativo=true;v.motorista='';v.nomeCompleto='';v.cotacao=null;const n=extNum(v);save();renderRoutes();renderVehicles();
+ try{document.querySelector('.tabs button[data-t=pVeh]').click()}catch(e){}
+ setTimeout(()=>{const c=document.querySelector(`[data-extcard="${v.id}"]`);if(c){c.scrollIntoView({block:'center'});const inp=c.querySelector('input[data-vf="motorista"]');if(inp)inp.focus()}},150);
+ notify(`Motorista externo ${n} criado e aprovado — preencha o nome e o valor da cotação dele na aba Veículos`)}
 const stopsById=()=>Object.fromEntries(plan().stops.map(s=>[s.id,s]));
 const vById=id=>state.vehicles.find(v=>v.id===id);
 const vColor=id=>{const i=state.vehicles.findIndex(v=>v.id===id);return COLORS[(i<0?0:i)%COLORS.length]};
@@ -970,7 +983,7 @@ function renderVehicles(){
  let h=`<div class="row" style="margin-top:0"><button id="bAddV" class="pri">+ Novo motorista</button><button class="sm" id="bAddExt">+ Motorista externo</button><span class="small muted">Preencha nome, veículo, nível e capacidade. Ele já aparece na barra de carros aprovados.</span></div><div class="hint">Cada motorista tem um nível; o custo estimado da rota segue a tabela de níveis (Configuração). Km pago = da saída da sede até a última entrega. PRIME e Cotação Externa têm valor fechado.</div>`;
  state.vehicles.forEach((v,i)=>{if(extOculto(v))return;
   const t=v.tarifa||{tipo:'km'};
-  h+=`<div class="card" style="--c:${COLORS[i%COLORS.length]};margin-bottom:8px">
+  h+=`<div class="card" ${v.externo&&!v.parentId?`data-extcard="${v.id}"`:''} style="--c:${COLORS[i%COLORS.length]};margin-bottom:8px">${v.externo&&!v.parentId?`<h3 style="margin:0 0 4px">🚐 Motorista externo ${extNum(v)}${v.motorista?' – '+esc(v.motorista):''}</h3>`:''}
   <div class="row" style="margin:0"><label><input type="checkbox" data-vf="ativo" data-v="${v.id}" ${v.ativo?'checked':''}> Disponível</label><span class="spacer"></span>${v.parentId?`<span class="kpi small">Roteiro ${v.roteiroN} de ${esc(vById(v.parentId)?.motorista||'')}</span>`:`<button class="sm" data-r2="${v.id}">+ Roteiro 2</button>`}${v.externo?'<span class="kpi small">Motorista externo do dia — desmarque "Disponível" para sumir</span>':`<button class="sm ghost" data-vdel="${v.id}">Remover</button>`}</div>
   <div class="grid2" style="grid-template-columns:110px 1fr">
    <label>Veículo</label><input type="text" data-vf="nome" data-v="${v.id}" value="${esc(v.nome)}">
@@ -1069,7 +1082,7 @@ function criarRoteiro2(pid){const p=vById(pid);if(!p)return;const kids=state.veh
  const c={id:uid(),parentId:pid,roteiroN:n,nome:p.nome,motorista:p.motorista,nomeCompleto:p.nomeCompleto,placaFinal:p.placaFinal,ini:Math.min(ini,p.fim-60),fim:p.fim,cap:p.cap,ativo:true,nivel:p.nivel,cotacao:p.cotacao,clientes:(p.clientes||[]).slice(),zonas:(p.zonas||[]).slice(),exclusivo:p.exclusivo,sobra:p.sobra};
  const ix=state.vehicles.findIndex(v=>v.id===(kids.length?kids[kids.length-1].id:pid));state.vehicles.splice(ix+1,0,c);save();renderAll();
  notify(`Roteiro ${n} criado para ${p.motorista||p.nome}, saindo às ${fmtHM(c.ini)}. Clique em ③ Otimizar rotas para distribuir as entregas.`);}
-const rotLabel=v=>(v.motorista||(v.externo?'Motorista externo '+(extNum(v)||''):v.nome))+(v.parentId?` – Roteiro ${v.roteiroN}`:(state.vehicles.some(x=>x.parentId===v.id)?' – Roteiro 1':''));
+const rotLabel=v=>((v.externo&&!v.parentId)?('Motorista externo '+(extNum(v)||'')+(v.motorista?' – '+v.motorista:'')):(v.motorista||v.nome))+(v.parentId?` – Roteiro ${v.roteiroN}`:(state.vehicles.some(x=>x.parentId===v.id)?' – Roteiro 1':''));
 function moveOpts(cur){return `<option value="${cur||''}">Mover para…</option>`+state.vehicles.filter(v=>v.id!==cur&&!extOculto(v)).map(v=>`<option value="${v.id}">${esc(rotLabel(v))}${v.ativo?'':' (não aprovado)'}</option>`).join('')+(cur?'<option value="">— tirar da rota —</option>':'')}
 /* ---------- previsão de chegada: recalculada a cada baixa (só para escritório) ---------- */
 const FAIXAS_H=[[0,360],[360,540],[540,720],[720,960],[960,1140],[1140,1440]];
@@ -1798,7 +1811,7 @@ function rowToStop(r,m){
  const g=f=>m[f]!=null?r[m[f]]:null;const str=v=>(v==null?'':String(v).trim());
  let rua=str(g('rua'));if(str(g('numero'))&&!rua.includes(str(g('numero'))))rua+=', '+str(g('numero'));
  const parts=[rua];if(str(g('bairro')))parts.push(str(g('bairro')));if(str(g('cidade')))parts.push(str(g('cidade')));if(str(g('cep')))parts.push(str(g('cep')));
-  let jIni=null,jFim=null;
+ let jIni=null,jFim=null;
  if(m.janela!=null){[jIni,jFim]=parseWindow(g('janela'))}
  if(m.jIni!=null)jIni=parseHM(g('jIni'))??jIni;if(m.jFim!=null)jFim=parseHM(g('jFim'))??jFim;
  const contato=[str(g('contato')),str(g('telefone'))].filter(Boolean).join(' – ');
